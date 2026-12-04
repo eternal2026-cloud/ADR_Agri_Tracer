@@ -49,6 +49,17 @@ CAT.camposCultivo = function (c) {
     '<div class="campo"><label>Color</label><input type="color" data-c="color" value="' + DR.esc((c.color || '#76B729').toLowerCase()) + '"></div>';
 };
 
+/** Chips de plantas (selección múltiple) de una zona; ninguna marcada = existe en todas (0079). */
+CAT.chipsPlantas = function (cul, actuales, attr) {
+  actuales = actuales || [];
+  return '<div class="opciones chips-plantas" ' + attr + '>' + S5.plantasDe(cul).map(function (pl) {
+    return '<button type="button" class="opcion chico' + (actuales.indexOf(pl) > -1 ? ' activa' : '') + '" data-valor="' + DR.esc(pl) + '">' + DR.esc(S5.plantaCorta(pl)) + '</button>';
+  }).join('') + '</div>';
+};
+CAT.leerPlantas = function (grupo) {
+  return grupo ? DR.$$('.opcion.activa', grupo).map(function (b) { return b.getAttribute('data-valor'); }) : [];
+};
+
 CAT.leerCampos = function (raiz) {
   var p = {};
   DR.$$('[data-c]', raiz).forEach(function (el) { p[el.getAttribute('data-c')] = el.value.trim(); });
@@ -99,11 +110,13 @@ CAT.pintar = function (animar) {
           return '<div class="fila-cat' + (z.activo ? '' : ' inactiva') + '" data-zona-fila="' + z.id + '">' +
             '<input type="number" inputmode="numeric" min="1" max="99" value="' + z.numero + '" data-zn aria-label="Número de zona">' +
             '<input value="' + DR.esc(z.nombre) + '" data-zt aria-label="Nombre de la zona">' +
+            CAT.chipsPlantas(cul, z.plantas, 'data-zp') +
             '<div class="fila-acc"><button type="button" class="btn sec chico" data-zona-activa="' + z.id + '">' + (z.activo ? 'Desactivar' : 'Activar') + '</button>' +
             '<button type="button" class="btn chico" data-zona-guardar="' + z.id + '">Guardar</button></div></div>';
         }).join('') : '<div class="vacio">' + DR.esc(cul ? cul.nombre : 'Este cultivo') + ' no tiene zonas en esta área.</div>') +
         '<div class="campo" style="margin-top:10px"><label for="catNuevasZonas">Agregar zonas (una por línea)</label>' +
-          '<textarea id="catNuevasZonas" rows="3" placeholder="Recepción&#10;Sala de proceso"></textarea></div>' +
+          '<textarea id="catNuevasZonas" rows="3" placeholder="Recepción&#10;Sala de proceso"></textarea>' +
+          '<div class="ayuda-campo">Plantas donde existen (ninguna marcada = todas):</div>' + CAT.chipsPlantas(cul, null, 'id="catNuevasPlantas"') + '</div>' +
         '<div class="acciones"><button type="button" class="btn chico" id="catAgregarZonas">Agregar zonas</button></div>'
       : '') +
     '<div class="sep-titulo">Nueva área</div><div class="lista-add"><input id="catNuevaArea" placeholder="Ej. Ingeniería" autocomplete="off"><button type="button" class="btn chico" id="catAgregarArea">Agregar área</button></div>');
@@ -270,7 +283,8 @@ CAT.enlazar = function (cont, cul, area) {
       if (!nombres.length) { DR.$('#catNuevasZonas').focus(); return; }
       var btn = this;
       btn.disabled = true;
-      AT.rpc('rpc_s5_agregar_zonas', { p_cultivo: cul.id, p_area: area.id, p_nombres: nombres }).then(function () {
+      var plantas = CAT.leerPlantas(DR.$('#catNuevasPlantas'));
+      AT.rpc('rpc_s5_agregar_zonas', { p_cultivo: cul.id, p_area: area.id, p_nombres: nombres, p_plantas: plantas.length ? plantas : null }).then(function () {
         DR.toast('Zonas agregadas a ' + area.nombre + ' · ' + cul.nombre + '.');
         return CAT.refrescar();
       }).catch(function (e) { btn.disabled = false; DR.toast(e.message, 'error'); });
@@ -279,8 +293,14 @@ CAT.enlazar = function (cont, cul, area) {
   DR.$$('[data-zona-guardar]', cont).forEach(function (b) {
     b.onclick = function () {
       var id = Number(this.getAttribute('data-zona-guardar')), fila = DR.$('[data-zona-fila="' + id + '"]');
-      CAT.rpc(this, 'rpc_s5_guardar_zona', { id: id, numero: Number(DR.$('[data-zn]', fila).value), nombre: DR.$('[data-zt]', fila).value.trim() }, 'Zona guardada.');
+      var plantas = CAT.leerPlantas(DR.$('[data-zp]', fila));
+      CAT.rpc(this, 'rpc_s5_guardar_zona', { id: id, numero: Number(DR.$('[data-zn]', fila).value), nombre: DR.$('[data-zt]', fila).value.trim(), plantas: plantas.length ? plantas : null },
+        'Zona guardada' + (plantas.length ? ' · solo ' + plantas.map(S5.plantaCorta).join(', ') : ' · todas las plantas') + '.');
     };
+  });
+  // Plantas de la zona: selección múltiple, se guarda con «Guardar».
+  DR.$$('.chips-plantas', cont).forEach(function (g) {
+    g.onclick = function (ev) { var b = ev.target.closest('.opcion'); if (b) b.classList.toggle('activa'); };
   });
   DR.$$('[data-zona-activa]', cont).forEach(function (b) {
     b.onclick = function () {

@@ -93,7 +93,7 @@ AUD.cargarLista = function () {
 };
 
 AUD.tarjetaHtml = function (a) {
-  var area = S5.area(a.area_id) || {}, zonas = S5.zonasDe(a.area_id, false, a.cultivo_id);
+  var area = S5.area(a.area_id) || {}, zonas = S5.zonasDe(a.area_id, false, a.cultivo_id, a.planta);
   var ev = AUD.evals.filter(function (e) { return e.auditoria_id === a.id; });
   var estadoDe = function (z) { var e = ev.filter(function (x) { return x.zona_id === z.id; })[0]; return e ? e.estado : ''; };
   var hechas = zonas.filter(function (z) { return estadoDe(z) === 'completa'; }).length;
@@ -164,14 +164,14 @@ AUD.pintarCabeceraNueva = function () {
   if (n.planta && S5.plantasDe(cul).indexOf(n.planta) < 0) n.planta = '';
   var areas = cul ? S5.areasDe(cul.id) : [];
   if (n.area_id && !areas.some(function (a) { return a.id === Number(n.area_id); })) n.area_id = '';
-  var area = n.area_id ? S5.area(n.area_id) : null, zonas = area ? S5.zonasDe(area.id, false, cul.id) : [];
+  var area = n.area_id ? S5.area(n.area_id) : null, zonas = area ? S5.zonasDe(area.id, false, cul.id, n.planta) : [];
 
   cuerpo.innerHTML = '<div class="datos">' +
     '<div class="campo ancho"><label>1 · Cultivo<em>obligatorio</em></label><div class="opciones" id="opCultivo">' + S5.cultivosActivos().map(function (c) {
       return '<button type="button" class="opcion con-ico' + (cul && c.id === cul.id ? ' activa' : '') + '" data-valor="' + c.id + '" style="--c:' + c.color + '">' + S5.iconoCultivo(c, 24) + DR.esc(c.nombre) + '</button>';
     }).join('') + '</div></div>' +
     (cul ? '<div class="campo ancho"><label>2 · Área<em>obligatorio</em></label><div class="opciones" id="opArea">' + areas.map(function (a) {
-      return '<button type="button" class="opcion' + (area && a.id === area.id ? ' activa' : '') + '" data-valor="' + a.id + '">' + DR.esc(a.nombre) + '<small>' + S5.zonasDe(a.id, false, cul.id).length + ' zonas</small></button>';
+      return '<button type="button" class="opcion' + (area && a.id === area.id ? ' activa' : '') + '" data-valor="' + a.id + '">' + DR.esc(a.nombre) + '<small>' + S5.zonasDe(a.id, false, cul.id, n.planta).length + ' zonas</small></button>';
     }).join('') + '<button type="button" class="opcion agregar" id="btnAgregarArea">+ Agregar área</button></div>' +
       (areas.length ? '' : '<div class="ayuda-campo">' + DR.esc(cul.nombre) + ' aún no tiene áreas con zonas. Agrega la primera.</div>') + '</div>' : '') +
     (area ? '<div class="campo ancho"><label>3 · Zonas que se evaluarán en ' + DR.esc(area.nombre) + '</label>' +
@@ -197,14 +197,14 @@ AUD.pintarCabeceraNueva = function () {
   });
   OBS.chips('#opArea', function (v) { AUD.leerNueva(); n.area_id = v; n.numero = ''; AUD.pintarCabeceraNueva(); });
   OBS.chips('#opTipo', function (v) { n.tipo = v; });
-  OBS.chips('#opPlanta', function (v) { n.planta = v; n.numero = ''; AUD.sugerirNumero(); });
+  OBS.chips('#opPlanta', function (v) { AUD.leerNueva(); n.planta = v; n.numero = ''; AUD.pintarCabeceraNueva(); });
   if (DR.$('#btnAgregarArea')) DR.$('#btnAgregarArea').onclick = function () {
     AUD.leerNueva();
-    AUD.hojaAgregar({ cultivo: cul, alListo: function (areaId) { n.area_id = areaId; n.numero = ''; AUD.pintarCabeceraNueva(); } });
+    AUD.hojaAgregar({ cultivo: cul, planta: n.planta, alListo: function (areaId) { n.area_id = areaId; n.numero = ''; AUD.pintarCabeceraNueva(); } });
   };
   if (DR.$('#btnAgregarZonas')) DR.$('#btnAgregarZonas').onclick = function () {
     AUD.leerNueva();
-    AUD.hojaAgregar({ cultivo: cul, area: area, alListo: function () { AUD.pintarCabeceraNueva(); } });
+    AUD.hojaAgregar({ cultivo: cul, area: area, planta: n.planta, alListo: function () { AUD.pintarCabeceraNueva(); } });
   };
   DR.$('#inpCampana').onchange = function () { n.campana = this.value; AUD.sugerirNumero(); };
   if (area && !n.numero) AUD.sugerirNumero();
@@ -213,12 +213,14 @@ AUD.pintarCabeceraNueva = function () {
 /** Hoja para agregar un área (existente o nueva) con sus zonas, o más zonas a un área, para un cultivo. */
 AUD.hojaAgregar = function (opc) {
   var cul = opc.cultivo, area = opc.area || null;
+  // Plantas donde existirán las zonas nuevas (0079): por defecto, solo la planta que se audita.
+  var plantasSel = opc.planta ? [opc.planta] : [];
   var otras = area ? [] : S5.areas.filter(function (a) { return a.activo && !S5.zonasDe(a.id, true, cul.id).length; });
   var actuales = area ? S5.zonasDe(area.id, true, cul.id) : [];
   UI.abrirHoja('<div class="asa"></div>' +
     '<div class="res-estado" style="color:#B7E27C">' + S5.iconoCultivo(cul, 30) + '<span>' + (area ? 'Agregar zonas' : 'Agregar área') + ' · ' + DR.esc(cul.nombre) + '</span></div>' +
     '<div class="res-nombre">' + (area ? DR.esc(area.nombre) : 'Área para ' + DR.esc(cul.nombre)) + '</div>' +
-    (area ? '<div class="res-dni" style="letter-spacing:0">Actuales: ' + (actuales.map(S5.nombreZona).map(DR.esc).join(' · ') || 'ninguna') + '</div>' : '') +
+    (area ? '<div class="res-dni" style="letter-spacing:0">Actuales: ' + (actuales.map(function (z) { return S5.nombreZona(z) + (S5.plantasZonaTxt(z) ? ' (solo ' + S5.plantasZonaTxt(z) + ')' : ''); }).map(DR.esc).join(' · ') || 'ninguna') + '</div>' : '') +
     '<div class="form" style="margin-top:14px">' +
       (area ? '' :
         (otras.length ? '<div class="campo ancho"><label for="agrAreaSel">Área existente sin zonas en ' + DR.esc(cul.nombre) + '</label><select id="agrAreaSel"><option value="">— Crear un área nueva —</option>' +
@@ -227,10 +229,27 @@ AUD.hojaAgregar = function (opc) {
       '<div class="campo ancho"><label for="agrZonas">Zonas (una por línea)<em>obligatorio</em></label>' +
         '<textarea id="agrZonas" rows="5" placeholder="Recepción&#10;Sala de proceso&#10;Mezzanine"></textarea>' +
         '<div class="ayuda-campo">Se numeran en orden después de las existentes. Renombrar, renumerar o desactivar lo hace un administrador en Catálogo.</div></div>' +
+      '<div class="campo ancho"><label>¿En qué plantas existen estas zonas?</label><div class="opciones" id="agrPlantas">' + S5.plantasDe(cul).map(function (pl) {
+        return '<button type="button" class="opcion' + (plantasSel.indexOf(pl) > -1 ? ' activa' : '') + '" data-valor="' + DR.esc(pl) + '">' + DR.esc(pl) + '</button>';
+      }).join('') + '</div><div class="ayuda-campo" id="agrPlantasAyuda"></div></div>' +
     '</div>' +
     '<div class="acciones"><button type="button" class="btn sec" id="agrCancelar">Cancelar</button>' +
     '<button type="button" class="btn verde" id="agrGuardar" style="flex:1">Guardar</button></div>', { fija: true });
 
+  var ayudaPlantas = function () {
+    DR.$('#agrPlantasAyuda').textContent = plantasSel.length
+      ? 'Solo aparecerán en las auditorías de ' + plantasSel.map(S5.plantaCorta).join(', ') + '. Toca otra planta para sumarla.'
+      : 'Sin planta marcada: aparecerán en todas las plantas.';
+  };
+  ayudaPlantas();
+  DR.$('#agrPlantas').onclick = function (ev) {
+    var b = ev.target.closest('.opcion');
+    if (!b) return;
+    var pl = b.getAttribute('data-valor'), i = plantasSel.indexOf(pl);
+    if (i > -1) plantasSel.splice(i, 1); else plantasSel.push(pl);
+    b.classList.toggle('activa', i < 0);
+    ayudaPlantas();
+  };
   if (DR.$('#agrAreaSel')) DR.$('#agrAreaSel').onchange = function () { DR.$('#agrNuevaCampo').classList.toggle('oculto', !!this.value); };
   DR.$('#agrCancelar').onclick = UI.cerrarHoja;
   DR.$('#agrGuardar').onclick = function () {
@@ -245,12 +264,13 @@ AUD.hojaAgregar = function (opc) {
     var paso = areaId ? Promise.resolve(areaId) : AT.rpc('rpc_s5_guardar_area', { p: { nombre: nombreArea } }).then(function (a) { return a.id; });
     paso.then(function (id) {
       areaId = id;
-      return AT.rpc('rpc_s5_agregar_zonas', { p_cultivo: cul.id, p_area: id, p_nombres: nombres });
+      return AT.rpc('rpc_s5_agregar_zonas', { p_cultivo: cul.id, p_area: id, p_nombres: nombres, p_plantas: plantasSel.length ? plantasSel : null });
     }).then(function () {
       return S5.cargar(true);
     }).then(function () {
       UI.cerrarHoja();
-      DR.toast('Zonas guardadas en ' + ((S5.area(areaId) || {}).nombre || 'el área') + ' · ' + cul.nombre + '.');
+      DR.toast('Zonas guardadas en ' + ((S5.area(areaId) || {}).nombre || 'el área') + ' · ' + cul.nombre +
+        (plantasSel.length ? ' · solo ' + plantasSel.map(S5.plantaCorta).join(', ') : ' · todas las plantas') + '.');
       if (opc.alListo) opc.alListo(areaId);
     }).catch(function (e) {
       btn.disabled = false;
@@ -288,7 +308,7 @@ AUD.iniciar = function () {
     if (DR.anima) anime({ targets: '#opArea .opcion', translateY: [-8, 0], duration: 600, delay: anime.stagger(40), easing: 'easeOutBack' });
     return;
   }
-  if (!S5.zonasDe(n.area_id, false, n.cultivo_id).length) { DR.toast('El área no tiene zonas activas para este cultivo. Agrégalas primero.', 'error'); return; }
+  if (!S5.zonasDe(n.area_id, false, n.cultivo_id, n.planta).length) { DR.toast('El área no tiene zonas activas para este cultivo' + (n.planta ? ' en ' + S5.plantaCorta(n.planta) : '') + '. Agrégalas primero.', 'error'); return; }
   var p = {
     cultivo_id: Number(n.cultivo_id), area_id: Number(n.area_id), tipo: n.tipo, fecha: n.fecha || S5.hoy(),
     numero_auditoria: n.numero ? Number(n.numero) : null, campana: (n.campana || '').trim(), planta: (n.planta || '').trim()
@@ -353,7 +373,8 @@ AUD.obsAqui = function (zonaId) {
 };
 AUD.zonasVisibles = function () {
   var a = AUD.aud;
-  return S5.zonasDe(a.area_id, true, a.cultivo_id).filter(function (z) { return z.activo || AUD.filaResumen(z.id); });
+  // Solo las zonas de su planta (0079); una ya evaluada se sigue mostrando aunque luego se quite de la planta.
+  return S5.zonasDe(a.area_id, true, a.cultivo_id).filter(function (z) { return (z.activo && S5.zonaEnPlanta(z, a.planta)) || AUD.filaResumen(z.id); });
 };
 
 AUD.pintarZonas = function () {
@@ -395,6 +416,8 @@ AUD.pintarZonas = function () {
       ? 'Toca una zona y luego <b>Corregir una S</b> para cambiar puntajes' + (AT.esAdmin() ? '' : ' (hasta el ' + S5.fecha(S5.limiteCorreccion(a)) + ')') + '.'
       : 'El plazo de corrección venció el ' + S5.fecha(S5.limiteCorreccion(a)) + ': pide a un administrador que corrija el puntaje.') + '</div>') +
     '<div class="conteo">Elige el N° de zona</div><div class="zonas-grid">' + tarjetas + '</div>' +
+    (a.estado !== 'anulada' && (enCurso || AT.esAdmin()) ? '<div style="margin-top:10px"><button type="button" class="btn sec chico" id="btnAgregarZonaAud">+ Agregar zona en ' +
+      DR.esc(S5.plantaCorta(a.planta)) + '</button></div>' : '') +
     '<div class="acciones-fin" style="margin-top:18px">' +
       (enCurso ? '<button type="button" class="btn verde grande" id="btnCerrarAud"' + (faltan && !AT.esAdmin() ? ' disabled' : '') + '>' + DR.ICONOS.checkChico +
         '<span>' + (faltan ? 'Cerrar auditoría (faltan ' + faltan + ' zona' + (faltan > 1 ? 's' : '') + ')' : 'Cerrar auditoría') + '</span></button>' : '') +
@@ -406,6 +429,10 @@ AUD.pintarZonas = function () {
   DR.$('#btnVolverLista').onclick = AUD.pintarLista;
   DR.$$('[data-zona]', cont).forEach(function (b) { b.onclick = function () { AUD.abrirZona(Number(this.getAttribute('data-zona'))); }; });
   if (DR.$('#btnCerrarAud')) DR.$('#btnCerrarAud').onclick = AUD.cerrarAuditoria;
+  // Zonas que faltaban en el catálogo se agregan con la auditoría ya iniciada (quedan en esta planta).
+  if (DR.$('#btnAgregarZonaAud')) DR.$('#btnAgregarZonaAud').onclick = function () {
+    AUD.hojaAgregar({ cultivo: cul, area: area, planta: a.planta, alListo: function () { AUD.abrirAuditoria(AUD.aud); } });
+  };
   DR.$('#btnObsAud').onclick = function () {
     OBS.filtros.estado = 'todas'; OBS.filtros.area = String(a.area_id); OBS.filtros.zona = ''; OBS.filtros.auditoria = a.id;
     DR.ir('observaciones');

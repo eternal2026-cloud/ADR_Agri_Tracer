@@ -57,7 +57,7 @@ RESUL.agrupar = function () {
     g.porS = RESUL.porS(g.zonas);
     g.pct = g.porS.total;
     g.completas = g.zonas.filter(function (z) { return z.estado_zona === 'completa'; }).length;
-    g.totalZonas = Math.max(S5.zonasDe(g.area_id, false, g.cultivo_id).length, g.zonas.length);
+    g.totalZonas = Math.max(S5.zonasDe(g.area_id, false, g.cultivo_id, g.planta).length, g.zonas.length);
   });
   return lista;
 };

@@ -395,7 +395,8 @@ OBS.abrirFormulario = function (opc) {
   var op = function (valor, texto, actual) {
     return '<option value="' + DR.esc(valor) + '"' + (String(valor) === String(actual) ? ' selected' : '') + '>' + DR.esc(texto) + '</option>';
   };
-  var zonasDe = function (areaId) { return areaId && cul ? S5.zonasDe(areaId, false, cul.id) : []; };
+  // Solo las zonas que existen en la planta elegida (0079).
+  var zonasDe = function (areaId) { return areaId && cul ? S5.zonasDe(areaId, false, cul.id, st.planta) : []; };
 
   UI.abrirHoja('<div class="asa"></div>' +
     '<div class="res-estado" style="color:#F8B68A">' + FOTOS.ICONO + '<span>' + (o ? 'Editar observación N° ' + o.numero : 'Nueva observación') + '</span></div>' +
@@ -441,7 +442,15 @@ OBS.abrirFormulario = function (opc) {
     DR.$('#obsZona').onchange = function () { st.zonaId = this.value; };
   }
   OBS.chips('#obsEstado', function (v) { st.estado = v; });
-  OBS.chips('#obsPlanta', function (v) { st.planta = v; });
+  OBS.chips('#obsPlanta', function (v) {
+    st.planta = v;
+    // Cada planta tiene sus zonas: se vuelve a llenar la lista y se suelta la zona si no existe allí.
+    var sel = DR.$('#obsZona');
+    if (!libre || !sel) return;
+    if (st.zonaId && !S5.zonaEnPlanta(S5.zona(st.zonaId), v)) st.zonaId = '';
+    sel.innerHTML = op('', st.areaId ? 'Elige la zona' : 'Primero elige el área', st.zonaId) +
+      zonasDe(st.areaId).map(function (x) { return op(x.id, S5.nombreZona(x), st.zonaId); }).join('');
+  });
   OBS.chips('#obsS', function (v) { st.s = v ? Number(v) : null; });
   DR.$('#obsCancelar').onclick = function () {
     if (o) OBS.abrirDetalle(o, opc.detalle); else UI.cerrarHoja();

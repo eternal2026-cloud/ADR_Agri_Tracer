@@ -54,16 +54,27 @@ S5.zona = function (id) { return S5.zonas.filter(function (z) { return z.id === 
 S5.item = function (id) { return S5.items.filter(function (i) { return i.id === Number(id); })[0] || null; };
 S5.cultivosActivos = function () { return S5.cultivos.filter(function (c) { return c.activo; }); };
 
-/** Zonas de un área; si se indica cultivo, solo las de ese cultivo. */
-S5.zonasDe = function (areaId, todas, cultivoId) {
+/** ¿La zona existe en esa planta? (plantas vacío = en todas; sin planta indicada = sí). Migración 0079. */
+S5.zonaEnPlanta = function (z, planta) {
+  return !planta || !z || !z.plantas || !z.plantas.length || z.plantas.indexOf(planta) > -1;
+};
+/** «PLM, PDC» o '' si la zona está en todas las plantas. */
+S5.plantasZonaTxt = function (z) {
+  return z && z.plantas && z.plantas.length ? z.plantas.map(S5.plantaCorta).join(', ') : '';
+};
+/** Zonas de un área; si se indica cultivo, solo las de ese cultivo; si se indica planta, solo las que existen en ella. */
+S5.zonasDe = function (areaId, todas, cultivoId, planta) {
   return S5.zonas.filter(function (z) {
-    return z.area_id === Number(areaId) && (cultivoId === undefined || cultivoId === null || z.cultivo_id === Number(cultivoId)) && (todas || z.activo);
+    return z.area_id === Number(areaId) && (cultivoId === undefined || cultivoId === null || z.cultivo_id === Number(cultivoId)) &&
+      (todas || z.activo) && S5.zonaEnPlanta(z, planta);
   });
 };
-/** Áreas que tienen zonas para un cultivo. */
-S5.areasDe = function (cultivoId, todas) {
+/** Áreas que tienen zonas para un cultivo (y planta, si se indica). */
+S5.areasDe = function (cultivoId, todas, planta) {
   return S5.areas.filter(function (a) {
-    return (todas || a.activo) && S5.zonas.some(function (z) { return z.area_id === a.id && z.cultivo_id === Number(cultivoId) && (todas || z.activo); });
+    return (todas || a.activo) && S5.zonas.some(function (z) {
+      return z.area_id === a.id && z.cultivo_id === Number(cultivoId) && (todas || z.activo) && S5.zonaEnPlanta(z, planta);
+    });
   });
 };
 S5.itemsDe = function (s, todos) {

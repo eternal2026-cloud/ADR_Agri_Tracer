@@ -598,8 +598,8 @@ GANTT.editarGrupo = function (g) {
       '<div class="campo"><label for="ggNombre">Nombre</label><input id="ggNombre" maxlength="60" placeholder="Ej. Uva PLM" value="' + DR.esc(g ? g.nombre : '') + '"></div>' +
       '<div class="campo"><label for="ggCultivo">Cultivo</label><select id="ggCultivo">' +
         S5.cultivos.map(function (c) { return op(c.id, GANTT.nombreCultivo(c), g ? g.cultivo_id : ''); }).join('') + '</select></div>' +
-      '<div class="campo"><label for="ggPlanta">Planta (opcional)</label><input id="ggPlanta" maxlength="80" placeholder="Ej. Planta Don Carlos" value="' + DR.esc(g ? (g.planta || '') : '') + '">' +
-        '<div class="ayuda-campo">Si la escribes, solo cuentan las auditorías de esa planta.</div></div>' +
+      '<div class="campo"><label for="ggPlanta">Planta</label><select id="ggPlanta">' + S5.opcionesPlanta(g ? g.planta : '', 'Todas las plantas') + '</select>' +
+        '<div class="ayuda-campo">Si eliges una, solo cuentan las auditorías de esa planta.</div></div>' +
       '<div class="campo"><label for="ggColor">Color</label><input id="ggColor" type="color" value="' + (g ? g.color : '#76B729') + '"></div>' +
       '<div class="campo ancho"><label>Cumplimiento</label><div class="opciones" id="ggAuto">' +
         [{ v: true, t: 'Integra + marcas a mano' }, { v: false, t: 'Solo marcas a mano' }].map(function (o) {

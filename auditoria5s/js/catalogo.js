@@ -10,7 +10,10 @@ var VISTAS = {};
 
 var S5 = {
   cultivos: [], areas: [], zonas: [], items: [], parametros: {}, _carga: null, _cultivo: null,
-  CLAVE_CULTIVO: 'agritracer.5s.cultivo',
+  CLAVE_CULTIVO: 'agritracer.5s.cultivo', CLAVE_PLANTA: 'agritracer.5s.planta', _planta: null,
+  // Plantas fijas (migración 0078). «Fundo Santa Rosa» solo para Servicios Generales (cultivo con esa planta).
+  PLANTAS: ['Planta Don Carlos', 'Planta Los Molinos', 'Planta Casa Chica'],
+  PLANTA_ESPECIAL: 'Fundo Santa Rosa',
   NOMBRES: { 1: 'Seleccionar', 2: 'Ordenar', 3: 'Limpieza', 4: 'Estandarización', 5: 'Disciplina' },
   COLORES: { 1: '#76B729', 2: '#0097CE', 3: '#EF7C3B', 4: '#E8B04A', 5: '#D9622B' },
   ESTADOS: ['Pendiente', 'En ejecución', 'Cerrado', 'Cancelado', 'Stand By', 'Recomendación'],
@@ -88,12 +91,52 @@ S5.fijarCultivo = function (id) {
 S5.iconoSvg = DR.iconoCultivo;
 S5.iconoCultivo = function (c, tam) { return c ? S5.iconoSvg(c.icono, c.color, tam) : ''; };
 
+/* ------------------------------------------------ planta (lista fija; nada se mezcla entre plantas) */
+/** Lo escrito antes («Casa Chica», «PDC»…) → nombre oficial, o '' si no es de la lista. Igual que fn_s5_planta_norm. */
+S5.normPlanta = function (t) {
+  var s = String(t || '').toLowerCase();
+  if (!s.trim()) return '';
+  if (/don\s*carlos|\bpdc\b/.test(s)) return 'Planta Don Carlos';
+  if (/molinos|\bplm\b/.test(s)) return 'Planta Los Molinos';
+  if (/casa\s*chica|\bpcc\b/.test(s)) return 'Planta Casa Chica';
+  if (/santa\s*rosa/.test(s)) return S5.PLANTA_ESPECIAL;
+  return '';
+};
+/** Plantas que se pueden elegir para un cultivo (Fundo Santa Rosa solo si el cultivo es de ese fundo). */
+S5.plantasDe = function (cul) {
+  var l = S5.PLANTAS.slice();
+  if (cul && S5.normPlanta(cul.planta) === S5.PLANTA_ESPECIAL) l.push(S5.PLANTA_ESPECIAL);
+  return l;
+};
+/** <option> de las plantas (vacía = texto «vacio»); incluye Fundo Santa Rosa. */
+S5.opcionesPlanta = function (actual, vacio) {
+  var act = S5.normPlanta(actual) || '';
+  return (vacio !== undefined ? '<option value="">' + DR.esc(vacio) + '</option>' : '') +
+    S5.PLANTAS.concat([S5.PLANTA_ESPECIAL]).map(function (p) {
+      return '<option value="' + DR.esc(p) + '"' + (p === act ? ' selected' : '') + '>' + DR.esc(p) + '</option>';
+    }).join('');
+};
+S5.plantaCorta = function (p) { return String(p || '').replace(/^Planta\s+/, ''); };
+/** Filtro de planta en uso ('' = todas). */
+S5.plantaActual = function () {
+  var p = S5._planta === null ? (S5.leerLocal(S5.CLAVE_PLANTA) || '') : S5._planta;
+  if (p && S5.plantasDe(S5.cultivoActual()).indexOf(p) < 0) p = '';
+  S5._planta = p;
+  return p;
+};
+S5.fijarPlanta = function (p) { S5._planta = p || ''; S5.escribirLocal(S5.CLAVE_PLANTA, S5._planta); };
+/** ¿La fila (auditoría, observación o fila de resumen) pasa el filtro de planta? */
+S5.enPlanta = function (x) { var p = S5.plantaActual(); return !p || (x && x.planta === p); };
+
 S5.selectorCultivoHtml = function () {
-  var actual = S5.cultivoActual();
+  var actual = S5.cultivoActual(), pl = S5.plantaActual();
   return '<div class="cultivos-bar entra" role="tablist" aria-label="Cultivo">' + S5.cultivosActivos().map(function (c) {
     return '<button type="button" role="tab" class="cultivo-chip' + (actual && c.id === actual.id ? ' activo' : '') + '" data-cultivo-sel="' + c.id + '" style="--c:' + c.color + '">' +
       S5.iconoCultivo(c, 26) + '<span>' + DR.esc(c.nombre) + '</span></button>';
-  }).join('') + '</div>';
+  }).join('') + '</div>' +
+    '<div class="chips entra plantas-bar" role="tablist" aria-label="Planta">' + [''].concat(S5.plantasDe(actual)).map(function (p) {
+      return '<button type="button" role="tab" class="filtro' + (p === pl ? ' activo' : '') + '" data-planta-sel="' + DR.esc(p) + '">' + DR.esc(p ? S5.plantaCorta(p) : 'Todas las plantas') + '</button>';
+    }).join('') + '</div>';
 };
 S5.enlazarSelectorCultivo = function (raiz, alCambiar) {
   DR.$$('[data-cultivo-sel]', raiz).forEach(function (b) {
@@ -102,6 +145,14 @@ S5.enlazarSelectorCultivo = function (raiz, alCambiar) {
       if (id === S5.cultivoId()) return;
       S5.fijarCultivo(id);
       alCambiar(S5.cultivo(id));
+    };
+  });
+  DR.$$('[data-planta-sel]', raiz).forEach(function (b) {
+    b.onclick = function () {
+      var p = this.getAttribute('data-planta-sel');
+      if (p === S5.plantaActual()) return;
+      S5.fijarPlanta(p);
+      alCambiar(S5.cultivoActual());
     };
   });
 };

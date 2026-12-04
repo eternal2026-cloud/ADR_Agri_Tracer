@@ -20,7 +20,7 @@ VISTAS.observaciones = function (cont) {
 
 OBS.cargar = function () {
   return Promise.all([
-    sb.from('s5_auditorias').select('id,codigo,cultivo_id,area_id,numero_auditoria,tipo,fecha,estado,campana').order('fecha', { ascending: false }).limit(2000),
+    sb.from('s5_auditorias').select('id,codigo,cultivo_id,area_id,numero_auditoria,tipo,fecha,estado,campana,planta').order('fecha', { ascending: false }).limit(2000),
     sb.from('s5_observaciones').select('*').order('fecha_registro', { ascending: false }).order('numero', { ascending: false }).limit(3000)
   ]).then(function (r) {
     if (r[0].error) throw new Error(r[0].error.message);
@@ -49,6 +49,7 @@ OBS.reemplazar = function (o) {
 OBS.coincide = function (o, sinEstado) {
   var f = OBS.filtros;
   if (S5.cultivoDeObs(o) !== S5.cultivoId()) return false;
+  if (!S5.enPlanta(o)) return false;
   if (f.area && String(S5.areaDeObs(o)) !== String(f.area)) return false;
   if (f.zona && String(o.zona_id) !== String(f.zona)) return false;
   if (f.auditoria && o.auditoria_id !== f.auditoria) return false;
@@ -99,7 +100,7 @@ OBS.pintar = function (animar) {
     .concat(S5.ESTADOS.map(function (e) { return { id: e, t: e, n: cuenta(function (o) { return o.estado === e; }) }; }))
     .concat([{ id: 'todas', t: 'Todas', n: base.length }]);
   var auds = Object.keys(OBS.auds).map(function (k) { return OBS.auds[k]; }).filter(function (a) {
-    return a.estado !== 'anulada' && a.cultivo_id === S5.cultivoId() && (!f.area || String(a.area_id) === String(f.area));
+    return a.estado !== 'anulada' && a.cultivo_id === S5.cultivoId() && S5.enPlanta(a) && (!f.area || String(a.area_id) === String(f.area));
   });
   var op = function (valor, texto, actual) {
     return '<option value="' + DR.esc(valor) + '"' + (String(valor) === String(actual) ? ' selected' : '') + '>' + DR.esc(texto) + '</option>';
@@ -113,7 +114,7 @@ OBS.pintar = function (animar) {
       '<select id="fZona" aria-label="Zona"' + (f.area ? '' : ' disabled') + '>' + op('', f.area ? 'Todas las zonas' : 'Zona: elige un área', f.zona) +
         (f.area && cul ? S5.zonasDe(f.area, true, cul.id).map(function (z) { return op(z.id, S5.nombreZona(z), f.zona); }).join('') : '') + '</select>' +
       '<select id="fAud" aria-label="Auditoría">' + op('', 'Todas las auditorías', f.auditoria) + auds.map(function (a) {
-        return op(a.id, a.codigo + ' · ' + ((S5.area(a.area_id) || {}).nombre || '') + ' N° ' + a.numero_auditoria + ' · ' + S5.fecha(a.fecha), f.auditoria);
+        return op(a.id, a.codigo + ' · ' + S5.plantaCorta(a.planta) + ' · ' + ((S5.area(a.area_id) || {}).nombre || '') + ' N° ' + a.numero_auditoria + ' · ' + S5.fecha(a.fecha), f.auditoria);
       }).join('') + '</select>' +
     '</div>' +
     '<div class="chips entra">' + chips.map(function (c) {
@@ -124,7 +125,7 @@ OBS.pintar = function (animar) {
       '<button type="button" data-vista-obs="tabla"' + (f.vista === 'tabla' ? ' class="activo"' : '') + '>Tabla</button></div>' +
       (AT.puedeCapturar() ? '<button type="button" class="btn verde chico" id="btnNuevaObs">' + FOTOS.ICONO + '<span>Nueva observación</span></button>' : '') +
       '<button type="button" class="btn azul chico" id="btnExcelObs" title="Incluye todos los estados"' + (base.length ? '' : ' disabled') + '>' + DR.ICONOS.subir + '<span>Descargar Excel</span></button></div>' +
-    '<div class="conteo">' + visibles.length + ' observación(es) de ' + DR.esc(cul ? cul.nombre : '') + (visibles.length > OBS.LIMITE ? ' · se muestran las ' + OBS.LIMITE + ' más recientes' : '') + ' · el Excel incluye todos los estados (' + base.length + ')</div>' +
+    '<div class="conteo">' + visibles.length + ' observación(es) de ' + DR.esc(cul ? cul.nombre : '') + (S5.plantaActual() ? ' · ' + DR.esc(S5.plantaCorta(S5.plantaActual())) : '') + (visibles.length > OBS.LIMITE ? ' · se muestran las ' + OBS.LIMITE + ' más recientes' : '') + ' · el Excel incluye todos los estados (' + base.length + ')</div>' +
     '<div id="listaObs">' + (visibles.length
       ? (f.vista === 'tabla' ? OBS.tablaHtml(muestra) : muestra.map(OBS.tarjetaHtml).join(''))
       : '<div class="vacio">' + (base.length ? 'Ninguna observación coincide con los filtros.' : 'Aún no hay observaciones de este cultivo. Se registran desde Auditar, dentro de cada zona, o con «Nueva observación».') + '</div>') + '</div>';
@@ -157,7 +158,7 @@ OBS.tarjetaHtml = function (o) {
     '<img class="foto-mini" alt="" data-foto="' + DR.esc(fotos[0] || '') + '"></span>' +
     '<span class="obs-cuerpo"><span class="obs-top"><b>N° ' + o.numero + ' · ' + DR.esc(S5.nombreZona(z)) + '</b>' + S5.pillEstado(o.estado) + '</span>' +
     '<span class="obs-texto">' + DR.esc(DR.recortar(o.descripcion, 140)) + '</span>' +
-    '<span class="obs-det">' + [area.nombre, a.codigo, S5.fecha(o.fecha_registro)].filter(Boolean).map(DR.esc).join(' · ') +
+    '<span class="obs-det">' + [S5.plantaCorta(o.planta), area.nombre, a.codigo, S5.fecha(o.fecha_registro)].filter(Boolean).map(DR.esc).join(' · ') +
       (abierta ? ' · hace ' + S5.diasDesde(o.fecha_registro) + ' d' : '') + '</span></span></button>';
 };
 
@@ -214,17 +215,20 @@ OBS.descargarExcel = function () {
   // Todos los estados (Pendiente, Recomendación, Cerrado…), aunque la lista muestre solo un estado: el Excel alimenta el ETL.
   var lista = OBS.lista.filter(function (o) { return OBS.coincide(o, true); });
   if (!cul || !lista.length) { DR.toast('No hay observaciones con estos filtros.', 'error'); return; }
+  // Cada planta numera sus observaciones por separado: un Excel por planta.
+  var plantas = lista.map(function (o) { return o.planta; }).filter(function (p, i, l) { return l.indexOf(p) === i; });
+  if (plantas.length > 1) { DR.toast('Elige una planta arriba: cada planta tiene su propio Excel (' + plantas.map(S5.plantaCorta).join(', ') + ').', 'error'); return; }
   // Auditorías del área y cultivo filtrados (también las sin observaciones) para la hoja BD.
   var auds = {};
   Object.keys(OBS.auds).forEach(function (k) {
     var a = OBS.auds[k];
-    if (a.estado !== 'anulada' && a.cultivo_id === cul.id && (!f.area || String(a.area_id) === String(f.area)) && (!f.auditoria || a.id === f.auditoria)) auds[k] = a;
+    if (a.estado !== 'anulada' && a.cultivo_id === cul.id && a.planta === plantas[0] && (!f.area || String(a.area_id) === String(f.area)) && (!f.auditoria || a.id === f.auditoria)) auds[k] = a;
   });
   // El Excel agrupa por el área de la observación, no por la de su auditoría.
   btn.disabled = true;
   INF.excelObservaciones({ cultivo: cul, obs: lista, auds: auds, areaId: f.area || null, alProgreso: function (t) { btn.textContent = t; } }).then(function (blob) {
     var area = f.area ? (S5.area(f.area) || {}).nombre : 'Todas las áreas';
-    INF.descargar(blob, INF.nombreArchivo(['Auditoría 5S', cul.nombre, area, 'Observaciones', S5.fecha(S5.hoy()).replace(/\//g, '-')], 'xlsx'));
+    INF.descargar(blob, INF.nombreArchivo(['Auditoría 5S', cul.nombre, S5.plantaCorta(plantas[0]), area, 'Observaciones', S5.fecha(S5.hoy()).replace(/\//g, '-')], 'xlsx'));
     DR.toast('Excel descargado: ' + lista.length + ' observación(es).');
   }).catch(function (e) {
     DR.toast('No se generó el Excel: ' + e.message, 'error');
@@ -381,8 +385,11 @@ OBS.abrirFormulario = function (opc) {
   var libre = !a && !opc.zona;
   var st = OBS.form = {
     id: o ? o.id : S5.uuid(), fotos: [], estado: 'Pendiente', s: o ? o.s_referencia : (opc.s || null),
-    areaId: (z ? z.area_id : null) || opc.areaId || '', zonaId: z ? z.id : ''
+    areaId: (z ? z.area_id : null) || opc.areaId || '', zonaId: z ? z.id : '',
+    // Sin auditoría la planta se elige (las de una planta no se mezclan con otra).
+    planta: a ? a.planta : (o ? o.planta : (opc.planta || S5.plantaActual() || ''))
   };
+  var eligePlanta = !a && !o;
   if (o) st.fotos = S5.fotosDe(o, 'antes').map(function (r) { return { ruta: r }; });
   var chipsS = [{ v: '', t: 'Ninguna' }].concat([1, 2, 3, 4, 5].map(function (s) { return { v: s, t: s + 'S' }; }));
   var op = function (valor, texto, actual) {
@@ -395,6 +402,9 @@ OBS.abrirFormulario = function (opc) {
     '<div class="res-nombre">' + DR.esc(z ? S5.nombreZona(z) : (cul ? cul.nombre : 'Observación')) + '</div>' +
     '<div class="res-dni" style="letter-spacing:.02em">' + DR.esc(a ? AUD.etiqueta(a) : (cul ? cul.nombre + ' · sin auditoría (queda en la zona)' : '')) + '</div>' +
     '<div class="form" style="margin-top:14px">' +
+      (eligePlanta ? '<div class="campo ancho"><label>Planta<em>obligatorio</em></label><div class="opciones" id="obsPlanta">' + S5.plantasDe(cul).map(function (pl) {
+        return '<button type="button" class="opcion' + (pl === st.planta ? ' activa' : '') + '" data-valor="' + DR.esc(pl) + '">' + DR.esc(pl) + '</button>';
+      }).join('') + '</div></div>' : '') +
       (libre ? '<div class="campo ancho"><label for="obsArea">Área<em>obligatorio</em></label>' +
         '<select id="obsArea">' + op('', 'Elige el área', st.areaId) +
         (cul ? S5.areasDe(cul.id) : []).map(function (x) { return op(x.id, x.nombre, st.areaId); }).join('') + '</select></div>' +
@@ -431,6 +441,7 @@ OBS.abrirFormulario = function (opc) {
     DR.$('#obsZona').onchange = function () { st.zonaId = this.value; };
   }
   OBS.chips('#obsEstado', function (v) { st.estado = v; });
+  OBS.chips('#obsPlanta', function (v) { st.planta = v; });
   OBS.chips('#obsS', function (v) { st.s = v ? Number(v) : null; });
   DR.$('#obsCancelar').onclick = function () {
     if (o) OBS.abrirDetalle(o, opc.detalle); else UI.cerrarHoja();
@@ -438,6 +449,7 @@ OBS.abrirFormulario = function (opc) {
   DR.$('#obsGuardar').onclick = function () {
     var btn = this, desc = DR.$('#obsDesc').value.trim();
     var zonaId = z ? z.id : Number(st.zonaId);
+    if (eligePlanta && !st.planta) { DR.toast('Elige la planta de la observación.', 'error'); return; }
     if (!zonaId) { DR.toast('Elige el área y la zona de la observación.', 'error'); return; }
     if (!desc) { DR.toast('Describe la observación.', 'error'); DR.$('#obsDesc').focus(); return; }
     // Las importadas de una auditoría pasada (Excel manual) pueden no tener foto.
@@ -456,7 +468,7 @@ OBS.abrirFormulario = function (opc) {
       btn.textContent = 'Guardando…';
       return AT.rpc('rpc_s5_guardar_observacion', { p: {
         id: st.id, auditoria_id: a ? a.id : null, zona_id: zonaId, descripcion: desc, accion_correctiva: DR.$('#obsAccion').value.trim(),
-        estado: st.estado, s_referencia: st.s || null, fotos_antes: rutas
+        estado: st.estado, s_referencia: st.s || null, fotos_antes: rutas, planta: st.planta || null
       } });
     }).then(function (nueva) {
       DR.vibrar(40);

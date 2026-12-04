@@ -44,7 +44,7 @@ CAT.camposCultivo = function (c) {
   c = c || {};
   return '<div class="campo"><label>Nombre</label><input data-c="nombre" value="' + DR.esc(c.nombre || '') + '" placeholder="Ej. Palta" autocomplete="off"></div>' +
     '<div class="campo"><label>Campaña vigente</label><input data-c="campana" value="' + DR.esc(c.campana || '') + '" placeholder="Ej. Uva 2026 - 2027" autocomplete="off"></div>' +
-    '<div class="campo"><label>Planta</label><input data-c="planta" value="' + DR.esc(c.planta || '') + '" placeholder="Ej. Planta Don Carlos" autocomplete="off"></div>' +
+    '<div class="campo"><label>Planta por defecto</label><select data-c="planta">' + S5.opcionesPlanta(c.planta, '— Sin planta —') + '</select></div>' +
     '<div class="campo"><label>Ícono</label><select data-c="icono">' + CAT.opcionesIcono(c.icono || 'hoja') + '</select></div>' +
     '<div class="campo"><label>Color</label><input type="color" data-c="color" value="' + DR.esc((c.color || '#76B729').toLowerCase()) + '"></div>';
 };
@@ -149,10 +149,6 @@ CAT.jefes = { area: '', cultivo: '' };
 CAT.jefesHtml = function () {
   var f = CAT.jefes, reglas = CORREO.reglas || [];
   var op = function (v, t, act) { return '<option value="' + DR.esc(v) + '"' + (String(v) === String(act) ? ' selected' : '') + '>' + DR.esc(t) + '</option>'; };
-  var plantas = [];
-  S5.cultivos.forEach(function (c) { if (c.planta && plantas.indexOf(c.planta) < 0) plantas.push(c.planta); });
-  ['Planta Don Carlos', 'Planta Los Molinos', 'Planta Casa Chica'].forEach(function (pl) { if (plantas.indexOf(pl) < 0) plantas.push(pl); });
-  reglas.forEach(function (r) { if (r.planta && plantas.indexOf(r.planta) < 0) plantas.push(r.planta); });
   var nombres = [];
   (CORREO.jefes || []).concat(reglas).forEach(function (j) { if (j.nombre && nombres.indexOf(j.nombre) < 0) nombres.push(j.nombre); });
   nombres.sort();
@@ -178,7 +174,7 @@ CAT.jefesHtml = function () {
     '<div class="form" id="catJefeForm">' +
       '<div class="campo"><label for="jArea">Área</label><select id="jArea">' + op('', 'Elige…', f.area) + S5.areas.filter(function (a) { return a.activo; }).map(function (a) { return op(a.id, a.nombre, f.area); }).join('') + '</select></div>' +
       '<div class="campo"><label for="jCultivo">Cultivo</label><select id="jCultivo">' + op('', 'Todos', f.cultivo) + S5.cultivos.map(function (c) { return op(c.id, c.nombre, f.cultivo); }).join('') + '</select></div>' +
-      '<div class="campo"><label for="jPlanta">Planta</label><input id="jPlanta" list="jPlantas" placeholder="Todas" autocomplete="off"><datalist id="jPlantas">' + plantas.map(function (pl) { return '<option value="' + DR.esc(pl) + '">'; }).join('') + '</datalist></div>' +
+      '<div class="campo"><label for="jPlanta">Planta</label><select id="jPlanta">' + S5.opcionesPlanta('', 'Todas las plantas') + '</select></div>' +
       '<div class="campo"><label for="jZona">Zona</label><select id="jZona"' + (f.area ? '' : ' disabled') + '>' + op('', 'Toda el área', '') + zonas.map(function (z) { return op(z.id, S5.nombreZona(z) + (f.cultivo ? '' : ' · ' + ((S5.cultivo(z.cultivo_id) || {}).nombre || '')), ''); }).join('') + '</select></div>' +
       '<div class="campo ancho"><label for="jNombre">Jefe</label><input id="jNombre" list="jNombres" placeholder="Nombre (evaluadores de Cliente interno o escrito)" autocomplete="off"><datalist id="jNombres">' + nombres.map(function (n) { return '<option value="' + DR.esc(n) + '">'; }).join('') + '</datalist></div>' +
     '</div>' +

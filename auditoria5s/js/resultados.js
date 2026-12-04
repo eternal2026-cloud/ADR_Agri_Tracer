@@ -14,7 +14,8 @@ VISTAS.resultados = function (cont) {
     var cul = S5.cultivoActual();
     return AT.rpc('fn_s5_resumen', { p_cultivo: cul ? cul.id : null });
   }).then(function (filas) {
-    RESUL.filas = filas || [];
+    // Filtro de planta: los resultados de una planta nunca se mezclan con los de otra.
+    RESUL.filas = (filas || []).filter(S5.enPlanta);
     var existe = RESUL.filas.some(function (f) { return f.auditoria_id === RESUL.auditoria; });
     if (RESUL.auditoria && existe) RESUL.pintarAuditoria(cont);
     else { RESUL.auditoria = null; RESUL.pintarGeneral(cont); }
@@ -47,7 +48,7 @@ RESUL.agrupar = function () {
     var g = mapa[f.auditoria_id];
     if (!g) {
       g = mapa[f.auditoria_id] = { id: f.auditoria_id, codigo: f.codigo, fecha: f.fecha, semana: f.semana, numero_auditoria: f.numero_auditoria,
-        tipo: f.tipo, estado: f.estado_auditoria, area_id: f.area_id, area: f.area, cultivo_id: f.cultivo_id, campana: f.campana, zonas: [] };
+        tipo: f.tipo, estado: f.estado_auditoria, area_id: f.area_id, area: f.area, cultivo_id: f.cultivo_id, campana: f.campana, planta: f.planta, zonas: [] };
       lista.push(g);
     }
     g.zonas.push(f);
@@ -81,11 +82,18 @@ RESUL.pintarGeneral = function (cont) {
     S5.enlazarSelectorCultivo(cont, RESUL.cambiarCultivo);
     return;
   }
-  var ultimas = {};
-  auds.forEach(function (g) { if (!ultimas[g.area_id]) ultimas[g.area_id] = g; });
-  var areas = S5.areas.filter(function (a) { return ultimas[a.id]; });
+  // Última auditoría de cada área EN CADA PLANTA (Frío PDC y Frío PLM son distintas).
+  var ultimas = {}, claves = [], variasPlantas = auds.some(function (g) { return g.planta !== auds[0].planta; });
+  auds.forEach(function (g) { var k = g.area_id + '|' + g.planta; if (!ultimas[k]) { ultimas[k] = g; claves.push(k); } });
+  var areaOrden = function (id) { var a = S5.area(id); return a ? (a.orden || 0) : 0; };
+  claves.sort(function (x, y) {
+    var gx = ultimas[x], gy = ultimas[y];
+    return areaOrden(gx.area_id) - areaOrden(gy.area_id) || String(gx.area).localeCompare(gy.area) || String(gx.planta).localeCompare(gy.planta);
+  });
+  var areas = S5.areas.filter(function (a) { return claves.some(function (k) { return ultimas[k].area_id === a.id; }); });
   var zonasUltimas = [];
-  areas.forEach(function (a) { zonasUltimas = zonasUltimas.concat(ultimas[a.id].zonas); });
+  claves.forEach(function (k) { zonasUltimas = zonasUltimas.concat(ultimas[k].zonas); });
+  var nombreArea = function (g) { return g.area + (variasPlantas ? ' · ' + S5.plantaCorta(g.planta) : ''); };
   var porSUlt = RESUL.porS(zonasUltimas);
   var enCurso = auds.filter(function (g) { return g.estado === 'en_curso'; }).length;
 
@@ -100,9 +108,9 @@ RESUL.pintarGeneral = function (cont) {
     '<div class="radar">' + INF.radarSvg([{ nombre: cul.nombre, color: '#0097CE', valores: porSUlt, total: porSUlt.total }], { ancho: 520, alto: 420 }) + '</div>');
 
   h += UI.panel('Madurez por área', 'Última auditoría de cada área · EXCELENTE ≥ 90 % · BIEN ≥ 75 % · REGULAR ≥ 65 % · CRÍTICO < 65 %',
-    areas.map(function (a) {
-      var g = ultimas[a.id];
-      return '<button type="button" class="barra-fila barra-btn" data-aud="' + g.id + '"><div>' + DR.esc(a.nombre) + ' · N° ' + g.numero_auditoria + '</div>' +
+    claves.map(function (k) {
+      var g = ultimas[k];
+      return '<button type="button" class="barra-fila barra-btn" data-aud="' + g.id + '"><div>' + DR.esc(nombreArea(g)) + ' · N° ' + g.numero_auditoria + '</div>' +
         '<div class="barra-pista"><div class="barra-valor" data-ancho="' + Math.round((g.pct || 0) * 100) + '" style="background:' + RESUL.colorDe(g.pct) + '"></div></div>' +
         '<div class="barra-cifra">' + S5.pct(g.pct) + '</div></button>';
     }).join(''));
@@ -111,7 +119,7 @@ RESUL.pintarGeneral = function (cont) {
 
   auds.forEach(function (g, i) { g._idx = i; g._clic = true; });
   var cols = [
-    { t: 'Área', k: 'area' }, { t: 'N°', num: true, k: 'numero_auditoria' },
+    { t: 'Área', k: 'area' }, { t: 'Planta', r: function (g) { return DR.esc(S5.plantaCorta(g.planta)); } }, { t: 'N°', num: true, k: 'numero_auditoria' },
     { t: 'Fecha', r: function (g) { return S5.fecha(g.fecha); } }, { t: 'Tipo', k: 'tipo' },
     { t: 'Zonas', num: true, r: function (g) { return g.completas + '/' + g.totalZonas; } }
   ].concat([1, 2, 3, 4, 5].map(function (s) { return { t: s + 'S', num: true, r: function (g) { return S5.pct(g.porS[s]); } }; }))
@@ -199,7 +207,9 @@ RESUL.generarPdf = function () {
   var areas = [];
   grupos.forEach(function (g) { g.lista.forEach(function (a) { if (areas.indexOf(a.area_id) < 0) areas.push(a.area_id); }); });
   if (f.area && areas.indexOf(Number(f.area)) < 0) areas.push(Number(f.area));
-  var base = function () { return sb.from('s5_observaciones').select('*').eq('cultivo_id', cul.id).in('area_id', areas); };
+  var plantas = [];
+  grupos.forEach(function (g) { g.lista.forEach(function (a) { if (plantas.indexOf(a.planta) < 0) plantas.push(a.planta); }); });
+  var base = function () { return sb.from('s5_observaciones').select('*').eq('cultivo_id', cul.id).in('area_id', areas).in('planta', plantas); };
   Promise.all([
     sb.from('s5_observaciones').select('auditoria_id,estado,fecha_registro').in('auditoria_id', ids),
     base().in('estado', S5.ABIERTOS),

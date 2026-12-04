@@ -111,7 +111,7 @@ OPAS.analizar = function (archivo, fechaDefecto, progreso) {
     });
     if (!plan.hojas) throw new Error('El Excel no tiene hojas de Observaciones (títulos Zona, Observaciones y Estado).');
     progreso('Comparando con la app…');
-    return sb.from('s5_observaciones').select('zona_id,numero,descripcion, s5_auditorias(estado)').eq('cultivo_id', a.cultivo_id).eq('area_id', a.area_id).limit(5000);
+    return sb.from('s5_observaciones').select('zona_id,numero,descripcion, s5_auditorias(estado)').eq('cultivo_id', a.cultivo_id).eq('area_id', a.area_id).eq('planta', a.planta).limit(5000);
   }).then(function (r) {
     if (r.error) throw new Error(r.error.message);
     var existentes = {};
@@ -215,7 +215,7 @@ OPAS.aplicar = function () {
       var id = S5.uuid(), base = 'obs/' + a.cultivo_id + '/' + x.z.id + '/' + id;
       return Promise.all([AV.subirFotos(x.fotosAntes || [], base + '-antes'), AV.subirFotos(x.fotosDespues || [], base + '-despues')]).then(function (rutas) {
         return AT.rpc('rpc_s5_importar_obs_pasada', { p: {
-          id: id, zona_id: x.z.id, numero: x.num && x.num > 0 ? Math.round(x.num) : null, fecha_registro: x.fecha,
+          id: id, zona_id: x.z.id, planta: a.planta, numero: x.num && x.num > 0 ? Math.round(x.num) : null, fecha_registro: x.fecha,
           descripcion: x.desc, accion_correctiva: x.accion, estado: x.estado, fecha_cierre: x.cierre || null,
           fotos_antes: rutas[0], fotos_despues: rutas[1]
         } });

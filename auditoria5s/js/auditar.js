@@ -74,9 +74,11 @@ AUD.pintarLista = function () {
 
 AUD.cargarLista = function () {
   var cul = S5.cultivoId();
+  var pl = S5.plantaActual();
+  var q = function () { var x = sb.from('s5_auditorias').select('*').eq('cultivo_id', cul); return pl ? x.eq('planta', pl) : x; };
   return Promise.all([
-    sb.from('s5_auditorias').select('*').eq('cultivo_id', cul).eq('estado', 'en_curso').order('actualizado_en', { ascending: false }).limit(100),
-    sb.from('s5_auditorias').select('*').eq('cultivo_id', cul).eq('estado', 'cerrada').order('cerrada_en', { ascending: false }).limit(8)
+    q().eq('estado', 'en_curso').order('actualizado_en', { ascending: false }).limit(100),
+    q().eq('estado', 'cerrada').order('cerrada_en', { ascending: false }).limit(8)
   ]).then(function (r) {
     if (r[0].error) throw new Error(r[0].error.message);
     AUD.abiertas = r[0].data || [];
@@ -101,7 +103,7 @@ AUD.tarjetaHtml = function (a) {
   }).join('');
   return '<button type="button" class="ciclo-card entra" data-aud="' + a.id + '" style="--c:' + (a.estado === 'cerrada' ? '#76B729' : '#EF7C3B') + '">' +
     '<div class="cc-top"><span class="cc-codigo">' + DR.esc(area.nombre || '—') + '</span><span class="cc-hace">' + DR.hace(a.actualizado_en) + '</span></div>' +
-    '<div class="cc-sub">' + DR.esc(a.codigo) + ' · N° ' + a.numero_auditoria + ' · ' + DR.esc(a.tipo) + ' · ' + S5.fecha(a.fecha) + ' · ' + DR.esc(a.campana) + '</div>' +
+    '<div class="cc-sub">' + DR.esc(a.codigo) + ' · <b>' + DR.esc(S5.plantaCorta(a.planta)) + '</b> · N° ' + a.numero_auditoria + ' · ' + DR.esc(a.tipo) + ' · ' + S5.fecha(a.fecha) + ' · ' + DR.esc(a.campana) + '</div>' +
     '<div class="cc-pasos" style="grid-template-columns:repeat(' + Math.max(zonas.length, 1) + ',1fr)">' + seg + '</div>' +
     '<div class="cc-sig"><span>' + (a.estado === 'cerrada' ? '<b>Cerrada</b> · ' : '') + hechas + ' de ' + zonas.length + ' zonas completas</span>' + DR.ICONOS.chevron + '</div></button>';
 };
@@ -150,7 +152,6 @@ AUD.leerNueva = function () {
   if (DR.$('#inpFechaAud')) n.fecha = DR.$('#inpFechaAud').value;
   if (DR.$('#inpNumAud')) n.numero = DR.$('#inpNumAud').value;
   if (DR.$('#inpCampana')) n.campana = DR.$('#inpCampana').value;
-  if (DR.$('#inpPlanta')) n.planta = DR.$('#inpPlanta').value;
 };
 
 AUD.pintarCabeceraNueva = function () {
@@ -159,7 +160,8 @@ AUD.pintarCabeceraNueva = function () {
   var prefs = cul ? AUD.prefsDe(cul.id) : {};
   if (!n.tipo) n.tipo = prefs.tipo || 'Inopinada';
   if (n.campana === null) n.campana = prefs.campana || (cul && cul.campana) || '';
-  if (n.planta === null) n.planta = prefs.planta || (cul && cul.planta) || '';
+  if (n.planta === null) n.planta = S5.plantaActual() || S5.normPlanta(prefs.planta) || S5.normPlanta(cul && cul.planta) || '';
+  if (n.planta && S5.plantasDe(cul).indexOf(n.planta) < 0) n.planta = '';
   var areas = cul ? S5.areasDe(cul.id) : [];
   if (n.area_id && !areas.some(function (a) { return a.id === Number(n.area_id); })) n.area_id = '';
   var area = n.area_id ? S5.area(n.area_id) : null, zonas = area ? S5.zonasDe(area.id, false, cul.id) : [];
@@ -182,7 +184,9 @@ AUD.pintarCabeceraNueva = function () {
       '<div class="ayuda-campo" id="ayudaNum">Se sugiere al elegir el área.</div></div>' +
     '<div class="campo"><label for="inpFechaAud">Fecha</label><input id="inpFechaAud" type="date" value="' + DR.esc(n.fecha) + '" max="' + S5.hoy() + '"></div>' +
     '<div class="campo"><label for="inpCampana">Campaña</label><input id="inpCampana" autocomplete="off" value="' + DR.esc(n.campana) + '"></div>' +
-    '<div class="campo"><label for="inpPlanta">Planta</label><input id="inpPlanta" autocomplete="off" value="' + DR.esc(n.planta) + '"></div>' +
+    '<div class="campo ancho"><label>Planta<em>obligatorio</em></label><div class="opciones" id="opPlanta">' + S5.plantasDe(cul).map(function (pl) {
+      return '<button type="button" class="opcion' + (pl === n.planta ? ' activa' : '') + '" data-valor="' + DR.esc(pl) + '">' + DR.esc(pl) + '</button>';
+    }).join('') + '</div><div class="ayuda-campo">Cada planta lleva su propio conteo: la 1.ª auditoría del área en otra planta es la N° 1.</div></div>' +
   '</div>';
 
   OBS.chips('#opCultivo', function (v) {
@@ -193,6 +197,7 @@ AUD.pintarCabeceraNueva = function () {
   });
   OBS.chips('#opArea', function (v) { AUD.leerNueva(); n.area_id = v; n.numero = ''; AUD.pintarCabeceraNueva(); });
   OBS.chips('#opTipo', function (v) { n.tipo = v; });
+  OBS.chips('#opPlanta', function (v) { n.planta = v; n.numero = ''; AUD.sugerirNumero(); });
   if (DR.$('#btnAgregarArea')) DR.$('#btnAgregarArea').onclick = function () {
     AUD.leerNueva();
     AUD.hojaAgregar({ cultivo: cul, alListo: function (areaId) { n.area_id = areaId; n.numero = ''; AUD.pintarCabeceraNueva(); } });
@@ -258,16 +263,18 @@ AUD.hojaAgregar = function (opc) {
 AUD.sugerirNumero = function () {
   var n = AUD.nueva, ayuda = DR.$('#ayudaNum');
   if (!n || !n.area_id || !n.cultivo_id || !ayuda) return;
+  var inp0 = DR.$('#inpNumAud');
+  if (!n.planta) { ayuda.textContent = 'Elige la planta para sugerir el N°.'; if (inp0) inp0.value = ''; return; }
   var campana = DR.$('#inpCampana').value.trim();
   ayuda.textContent = 'Buscando la última auditoría…';
-  sb.from('s5_auditorias').select('numero_auditoria,fecha').eq('cultivo_id', n.cultivo_id).eq('area_id', n.area_id).eq('campana', campana).neq('estado', 'anulada')
+  sb.from('s5_auditorias').select('numero_auditoria,fecha').eq('cultivo_id', n.cultivo_id).eq('area_id', n.area_id).eq('planta', n.planta).eq('campana', campana).neq('estado', 'anulada')
     .order('numero_auditoria', { ascending: false }).limit(1).then(function (r) {
       if (r.error) throw new Error(r.error.message);
       var ult = (r.data || [])[0], inp = DR.$('#inpNumAud');
       if (!inp) return;
       inp.value = ult ? ult.numero_auditoria + 1 : 1;
       n.numero = inp.value;
-      ayuda.textContent = ult ? 'La última de esta campaña fue la N° ' + ult.numero_auditoria + ' (' + S5.fecha(ult.fecha) + ').' : 'Primera auditoría del área en esta campaña.';
+      ayuda.textContent = ult ? 'La última en ' + S5.plantaCorta(n.planta) + ' (esta campaña) fue la N° ' + ult.numero_auditoria + ' (' + S5.fecha(ult.fecha) + ').' : 'Primera auditoría del área en ' + S5.plantaCorta(n.planta) + ' en esta campaña.';
     }).catch(function () { if (ayuda) ayuda.textContent = 'Si lo dejas vacío se asigna solo.'; });
 };
 
@@ -286,7 +293,8 @@ AUD.iniciar = function () {
     cultivo_id: Number(n.cultivo_id), area_id: Number(n.area_id), tipo: n.tipo, fecha: n.fecha || S5.hoy(),
     numero_auditoria: n.numero ? Number(n.numero) : null, campana: (n.campana || '').trim(), planta: (n.planta || '').trim()
   };
-  if (!p.campana || !p.planta) { DR.toast('Completa la campaña y la planta.', 'error'); return; }
+  if (!p.planta) { DR.toast('Elige la planta.', 'error'); return; }
+  if (!p.campana) { DR.toast('Completa la campaña.', 'error'); return; }
   btn.disabled = true;
   btn.classList.add('cargando');
   var prefs = S5.leerLocal(AUD.PREF) || {};
@@ -328,14 +336,17 @@ AUD.cargarAuditoria = function () {
     if (r[2].error) throw new Error(r[2].error.message);
     AUD.aud = r[0].data;
     AUD.resumen = r[1] || [];
-    AUD.obsArea = (r[2].data || []).filter(function (o) { return !o.s5_auditorias || o.s5_auditorias.estado !== 'anulada'; });
+    // Solo las de la planta de esta auditoría: lo de otra planta nunca se arrastra aquí.
+    AUD.obsArea = (r[2].data || []).filter(function (o) {
+      return o.planta === AUD.aud.planta && (!o.s5_auditorias || o.s5_auditorias.estado !== 'anulada');
+    });
   });
 };
 
 AUD.filaResumen = function (zonaId) { return AUD.resumen.filter(function (f) { return f.zona_id === zonaId; })[0] || null; };
 /** Abiertas de la zona que no nacieron en esta auditoría (incluye las registradas sin auditoría). */
 AUD.obsPrevias = function (zonaId) {
-  return AUD.obsArea.filter(function (o) { return o.zona_id === zonaId && o.auditoria_id !== AUD.aud.id && S5.ABIERTOS.indexOf(o.estado) > -1; });
+  return AUD.obsArea.filter(function (o) { return o.zona_id === zonaId && o.planta === AUD.aud.planta && o.auditoria_id !== AUD.aud.id && S5.ABIERTOS.indexOf(o.estado) > -1; });
 };
 AUD.obsAqui = function (zonaId) {
   return AUD.obsArea.filter(function (o) { return o.zona_id === zonaId && o.auditoria_id === AUD.aud.id; });

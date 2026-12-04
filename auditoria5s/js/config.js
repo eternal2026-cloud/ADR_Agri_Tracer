@@ -18,7 +18,8 @@ VISTAS.catalogo = function (cont) {
 CAT.cargar = function () {
   return Promise.all([
     S5.cargar(true),
-    sb.from('s5_auditorias').select('*').order('creado_en', { ascending: false }).limit(40)
+    sb.from('s5_auditorias').select('*').order('creado_en', { ascending: false }).limit(40),
+    CORREO.cargarJefes(true).catch(function () { CORREO.reglas = CORREO.reglas || []; CORREO.jefes = CORREO.jefes || []; })
   ]).then(function (r) {
     if (r[1].error) throw new Error(r[1].error.message);
     CAT.auditorias = r[1].data || [];
@@ -107,6 +108,9 @@ CAT.pintar = function (animar) {
       : '') +
     '<div class="sep-titulo">Nueva área</div><div class="lista-add"><input id="catNuevaArea" placeholder="Ej. Ingeniería" autocomplete="off"><button type="button" class="btn chico" id="catAgregarArea">Agregar área</button></div>');
 
+  h += UI.panel('Jefes por área', 'A quién va el «Correo de resultados». Cultivo, planta y zona son opcionales (vacío = todos). Se usa la regla más específica: planta › cultivo › toda el área; los jefes de una zona se suman si esa zona está en la auditoría.',
+    CAT.jefesHtml());
+
   h += UI.panel('Checklist (CHECK LIST)', 'Igual para todos los cultivos. Máximo 6 ítems por S (columnas 1–6 de la hoja BD). Un ítem desactivado deja de pedirse en las evaluaciones nuevas.',
     [1, 2, 3, 4, 5].map(function (s) {
       var items = S5.itemsDe(s, true);
@@ -139,8 +143,83 @@ CAT.pintar = function (animar) {
   CAT.enlazar(cont, cul, area);
 };
 
+CAT.jefes = { area: '', cultivo: '' };
+
+/** Tabla de jefes (s5_jefes_area) agrupada por área + formulario para agregar. */
+CAT.jefesHtml = function () {
+  var f = CAT.jefes, reglas = CORREO.reglas || [];
+  var op = function (v, t, act) { return '<option value="' + DR.esc(v) + '"' + (String(v) === String(act) ? ' selected' : '') + '>' + DR.esc(t) + '</option>'; };
+  var plantas = [];
+  S5.cultivos.forEach(function (c) { if (c.planta && plantas.indexOf(c.planta) < 0) plantas.push(c.planta); });
+  ['Planta Don Carlos', 'Planta Los Molinos', 'Planta Casa Chica'].forEach(function (pl) { if (plantas.indexOf(pl) < 0) plantas.push(pl); });
+  reglas.forEach(function (r) { if (r.planta && plantas.indexOf(r.planta) < 0) plantas.push(r.planta); });
+  var nombres = [];
+  (CORREO.jefes || []).concat(reglas).forEach(function (j) { if (j.nombre && nombres.indexOf(j.nombre) < 0) nombres.push(j.nombre); });
+  nombres.sort();
+  var zonas = f.area ? S5.zonas.filter(function (z) { return z.area_id === Number(f.area) && z.activo && (!f.cultivo || z.cultivo_id === Number(f.cultivo)); }) : [];
+
+  var filas = S5.areas.filter(function (a) { return reglas.some(function (r) { return r.area_id === a.id; }); }).map(function (a) {
+    var suyas = reglas.filter(function (r) { return r.area_id === a.id; }).sort(function (x, y) {
+      return String((S5.cultivo(x.cultivo_id) || {}).nombre || '').localeCompare((S5.cultivo(y.cultivo_id) || {}).nombre || '') || String(x.planta || '').localeCompare(y.planta || '') || x.nombre.localeCompare(y.nombre);
+    });
+    return '<div class="jefes-area"><div class="jefes-area-tit">' + DR.esc(a.nombre) + '<small>' + suyas.length + '</small></div>' +
+      suyas.map(function (r) {
+        var z = r.zona_id ? S5.zona(r.zona_id) : null, cu = S5.cultivo(r.cultivo_id);
+        return '<div class="jefe-fila"><b>' + DR.esc(r.nombre) + '</b><span>' +
+          [cu ? cu.nombre : 'Todos los cultivos', r.planta || 'Todas las plantas', z ? 'Zona ' + S5.nombreZona(z) : 'Toda el área'].map(DR.esc).join(' · ') +
+          '</span><button type="button" class="btn sec chico" data-jefe-quitar="' + r.id + '">Quitar</button></div>';
+      }).join('') + '</div>';
+  }).join('');
+  var sinJefe = S5.areas.filter(function (a) { return a.activo && !reglas.some(function (r) { return r.area_id === a.id; }); });
+
+  return (filas || '<div class="vacio">Aún no hay jefes registrados.</div>') +
+    (sinJefe.length ? '<div class="aviso alerta" style="margin-top:10px">Sin jefe: ' + sinJefe.map(function (a) { return DR.esc(a.nombre); }).join(' · ') + '</div>' : '') +
+    '<div class="sep-titulo">Agregar jefe</div>' +
+    '<div class="form" id="catJefeForm">' +
+      '<div class="campo"><label for="jArea">Área</label><select id="jArea">' + op('', 'Elige…', f.area) + S5.areas.filter(function (a) { return a.activo; }).map(function (a) { return op(a.id, a.nombre, f.area); }).join('') + '</select></div>' +
+      '<div class="campo"><label for="jCultivo">Cultivo</label><select id="jCultivo">' + op('', 'Todos', f.cultivo) + S5.cultivos.map(function (c) { return op(c.id, c.nombre, f.cultivo); }).join('') + '</select></div>' +
+      '<div class="campo"><label for="jPlanta">Planta</label><input id="jPlanta" list="jPlantas" placeholder="Todas" autocomplete="off"><datalist id="jPlantas">' + plantas.map(function (pl) { return '<option value="' + DR.esc(pl) + '">'; }).join('') + '</datalist></div>' +
+      '<div class="campo"><label for="jZona">Zona</label><select id="jZona"' + (f.area ? '' : ' disabled') + '>' + op('', 'Toda el área', '') + zonas.map(function (z) { return op(z.id, S5.nombreZona(z) + (f.cultivo ? '' : ' · ' + ((S5.cultivo(z.cultivo_id) || {}).nombre || '')), ''); }).join('') + '</select></div>' +
+      '<div class="campo ancho"><label for="jNombre">Jefe</label><input id="jNombre" list="jNombres" placeholder="Nombre (evaluadores de Cliente interno o escrito)" autocomplete="off"><datalist id="jNombres">' + nombres.map(function (n) { return '<option value="' + DR.esc(n) + '">'; }).join('') + '</datalist></div>' +
+    '</div>' +
+    '<div class="acciones"><button type="button" class="btn" id="catJefeAgregar">Agregar jefe</button></div>';
+};
+
+CAT.enlazarJefes = function (cont) {
+  var repintar = function () { CAT.refrescar(); };
+  DR.$('#jArea').onchange = function () { CAT.jefes.area = this.value; CAT.pintar(false); DR.$('#catJefeForm').scrollIntoView({ block: 'center' }); };
+  DR.$('#jCultivo').onchange = function () { CAT.jefes.cultivo = this.value; CAT.pintar(false); DR.$('#catJefeForm').scrollIntoView({ block: 'center' }); };
+  DR.$('#catJefeAgregar').onclick = function () {
+    var btn = this, nombre = DR.$('#jNombre').value.trim(), area = DR.$('#jArea').value;
+    if (!area) { DR.toast('Elige el área.', 'error'); return; }
+    if (!nombre) { DR.toast('Escribe el nombre del jefe.', 'error'); return; }
+    btn.disabled = true;
+    sb.from('s5_jefes_area').insert({
+      area_id: Number(area), cultivo_id: DR.$('#jCultivo').value ? Number(DR.$('#jCultivo').value) : null,
+      planta: DR.$('#jPlanta').value.trim() || null, zona_id: DR.$('#jZona').value ? Number(DR.$('#jZona').value) : null, nombre: nombre
+    }).then(function (r) {
+      btn.disabled = false;
+      if (r.error) { DR.toast(r.error.message, 'error'); return; }
+      DR.toast(nombre + ' agregado como jefe.');
+      repintar();
+    });
+  };
+  DR.$$('[data-jefe-quitar]', cont).forEach(function (b) {
+    b.onclick = function () {
+      var id = Number(this.getAttribute('data-jefe-quitar')), r = (CORREO.reglas || []).filter(function (x) { return x.id === id; })[0];
+      if (!r || !window.confirm('¿Quitar a ' + r.nombre + ' de ' + ((S5.area(r.area_id) || {}).nombre || '') + '?')) return;
+      sb.from('s5_jefes_area').delete().eq('id', id).then(function (x) {
+        if (x.error) { DR.toast(x.error.message, 'error'); return; }
+        DR.toast('Jefe quitado.');
+        repintar();
+      });
+    };
+  });
+};
+
 CAT.enlazar = function (cont, cul, area) {
   DR.$('#catGuardarParam').onclick = CAT.guardarPlazo;
+  CAT.enlazarJefes(cont);
 
   DR.$$('[data-cultivo-guardar]', cont).forEach(function (b) {
     b.onclick = function () {

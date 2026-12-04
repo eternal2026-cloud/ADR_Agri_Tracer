@@ -275,7 +275,7 @@ INF.pdfResultados = function (opc) {
     fuente('normal', 8, GRIS);
     var ahora = new Date();
     doc.text('Generado el ' + S5.fecha(S5.hoy()) + ' a las ' + S5._p(ahora.getHours()) + ':' + S5._p(ahora.getMinutes()) +
-      ((AT.perfil && AT.perfil.nombre) ? ' por ' + AT.perfil.nombre : '') + ' · Integra Operaciones', M, y);
+      ((AT.perfil && AT.perfil.nombre) ? ' por ' + AT.perfil.nombre : ''), M, y);
     y += 7;
 
     /* ---- tarjetas por fecha */
@@ -384,7 +384,7 @@ INF.pdfResultados = function (opc) {
         var wp = doc.internal.pageSize.getWidth(), hp = doc.internal.pageSize.getHeight();
         color('setDrawColor', LINEA); doc.setLineWidth(0.3); doc.line(M, hp - 11, wp - M, hp - 11);
         fuente('normal', 7.5, GRIS);
-        doc.text('Integra Operaciones · Ingeniería de Procesos · Don Ricardo', M, hp - 6.5);
+        doc.text('Ingeniería de Procesos · Don Ricardo', M, hp - 6.5);
         doc.text(cul.nombre + (opc.area ? ' · ' + opc.area.nombre : ''), wp / 2, hp - 6.5, { align: 'center' });
         doc.text('Página ' + p + ' de ' + paginas, wp - M, hp - 6.5, { align: 'right' });
       }
@@ -402,9 +402,9 @@ INF.anexoObservaciones = function (ctx, lista, imgs, opc) {
   var y = ctx.encabezado(), conArea = !opc.area;
 
   var wFoto = conArea ? 42 : 45;
-  var cols = [{ t: 'N°', w: 8, al: 'center' }, { t: 'Semana', w: 10, al: 'center' }, { t: 'Fecha de Registro', w: 17, al: 'center' }]
+  var cols = [{ t: 'N°', w: 8, al: 'center' }, { t: 'Semana', w: 13, al: 'center' }, { t: 'Fecha de Registro', w: 17, al: 'center' }]
     .concat(conArea ? [{ t: 'Área', w: 22 }] : [])
-    .concat([{ t: 'Zona', w: conArea ? 22 : 25 }, { t: 'Observaciones', w: conArea ? 34 : 42 }, { t: 'Acción correctiva', w: conArea ? 34 : 42 },
+    .concat([{ t: 'Zona', w: conArea ? 19 : 22 }, { t: 'Observaciones', w: conArea ? 34 : 42 }, { t: 'Acción correctiva', w: conArea ? 34 : 42 },
       { t: 'Estado', w: 19, al: 'center' }, { t: 'Fecha de cierre', w: 16, al: 'center' },
       { t: 'Antes', w: wFoto, al: 'center', foto: 'antes' }, { t: 'Después', w: wFoto, al: 'center', foto: 'despues' }]);
   var total = cols.reduce(function (a, c) { return a + c.w; }, 0);
@@ -417,7 +417,7 @@ INF.anexoObservaciones = function (ctx, lista, imgs, opc) {
     var x = M;
     cols.forEach(function (c) {
       // Hasta dos líneas («Fecha de / Registro») para no cortar los títulos de columnas angostas.
-      var l = doc.splitTextToSize(c.t, c.w - 2).slice(0, 2);
+      var l = c.t.indexOf(' ') > -1 ? doc.splitTextToSize(c.t, c.w - 2).slice(0, 2) : [c.t];
       l.forEach(function (t, i) {
         var ty = y + (l.length > 1 ? 3.9 + i * 3 : 5.6);
         doc.text(t, c.al === 'center' ? x + c.w / 2 : x + 1.5, ty, c.al === 'center' ? { align: 'center' } : undefined);
@@ -427,7 +427,9 @@ INF.anexoObservaciones = function (ctx, lista, imgs, opc) {
     y += 9;
   };
 
-  ctx.titulo('Observaciones · sustento de los puntajes');
+  color('setFillColor', '#EF7C3B'); doc.rect(M, y - 3.6, 1.4, 4.6, 'F');
+  fuente('bold', 11, ctx.MARRON); doc.text('Observaciones · sustento de los puntajes', M + 3.5, y);
+  y += 5;
   fuente('normal', 7.8, ctx.GRIS);
   doc.text('Abiertas del área y registradas en las fechas del informe.', M, y, { maxWidth: ANCHO });
   y += 6;
@@ -542,7 +544,7 @@ INF.excelObservaciones = function (opc) {
   }).then(function (r) {
     bd = r || [];
     var wb = new ExcelJS.Workbook();
-    wb.creator = 'Integra Operaciones · Ingeniería de Procesos · Don Ricardo';
+    wb.creator = 'Ingeniería de Procesos · Don Ricardo';
     wb.created = new Date();
     var usados = [], fotos = [], porArea = {};
     // El área es de la observación (vive en la zona), no de su auditoría de origen.

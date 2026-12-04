@@ -731,6 +731,9 @@ AUD.verPrevias = function () {
   OBS.hojaLista('Abiertas de auditorías anteriores', AUD.obsPrevias(AUD.zona.id), { alCambiar: function (n) {
     AUD.obsArea.forEach(function (o, i) { if (o.id === n.id) AUD.obsArea[i] = n; });
     PFOT.refrescar();
+  }, alEliminar: function (o) {
+    AUD.obsArea = AUD.obsArea.filter(function (x) { return x.id !== o.id; });
+    PFOT.refrescar();
   } });
 };
 

@@ -251,6 +251,7 @@ RESUL.pintarAuditoria = function (cont) {
   h += UI.panel('Por zona', zonas.length + ' zona(s) con puntajes', UI.tabla(cols, zonas)) +
     '<div class="acciones-fin">' +
       '<button type="button" class="btn verde" id="btnResPdf">' + DR.ICONOS.subir + '<span>Informe PDF de esta auditoría</span></button>' +
+      '<button type="button" class="btn azul" id="btnResCorreo">Correo de resultados</button>' +
       '<button type="button" class="btn sec" id="btnResObs">Ver observaciones de esta auditoría</button>' +
       (AT.puedeCapturar() ? '<button type="button" class="btn sec" id="btnResAuditar">Abrir en Auditar</button>' : '') + '</div>';
 
@@ -262,6 +263,7 @@ RESUL.pintarAuditoria = function (cont) {
     RESUL.informe = { area: String(g.area_id), fechas: [g.fecha] };
     RESUL.generarPdf.call(this);
   };
+  DR.$('#btnResCorreo').onclick = function () { CORREO.abrir(g); };
   DR.$('#btnResObs').onclick = function () {
     OBS.filtros.estado = 'todas'; OBS.filtros.area = String(g.area_id); OBS.filtros.zona = ''; OBS.filtros.auditoria = g.id;
     DR.ir('observaciones');

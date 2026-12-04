@@ -144,6 +144,9 @@ OBS.pintar = function (animar) {
   DR.$$('[data-obs]', cont).forEach(function (b) {
     b.onclick = function () { var o = OBS.buscar(this.getAttribute('data-obs')); if (o) OBS.abrirDetalle(o); };
   });
+  DR.$$('[data-borrar-obs]', cont).forEach(function (b) {
+    b.onclick = function (ev) { ev.stopPropagation(); var o = OBS.buscar(this.getAttribute('data-borrar-obs')); if (o) OBS.eliminar(o); };
+  });
 };
 
 OBS.tarjetaHtml = function (o) {
@@ -161,7 +164,9 @@ OBS.tarjetaHtml = function (o) {
 /** Tabla con las columnas de la hoja Observaciones del Excel (+ Área cuando se ven todas). */
 OBS.tablaHtml = function (lista) {
   var conArea = !OBS.filtros.area;
-  var titulos = ['N°', 'Semana', 'Fecha de Registro'].concat(conArea ? ['Área'] : []).concat(['Zona', 'Observaciones', 'Acción correctiva', 'Estado', 'Fecha de cierre', 'Antes', 'Después']);
+  var borrar = AT.puedeCapturar();
+  var titulos = ['N°', 'Semana', 'Fecha de Registro'].concat(conArea ? ['Área'] : []).concat(['Zona', 'Observaciones', 'Acción correctiva', 'Estado', 'Fecha de cierre', 'Antes', 'Después'])
+    .concat(borrar ? [''] : []);
   var foto = function (o, tipo) { return FOTOS.galeriaHtml(S5.fotosDe(o, tipo), 'foto-celda'); };
   return '<div class="tabla-cont tabla-obs-cont"><table class="tabla-obs"><thead><tr>' + titulos.map(function (t) { return '<th>' + t + '</th>'; }).join('') + '</tr></thead><tbody>' +
     lista.map(function (o) {
@@ -173,8 +178,35 @@ OBS.tablaHtml = function (lista) {
         '<td class="txt">' + DR.esc(o.accion_correctiva || '') + '</td>' +
         '<td class="centro"><span class="estado-xl" style="background:' + col[0] + ';color:' + col[1] + '">' + DR.esc(o.estado) + '</span></td>' +
         '<td class="centro">' + (o.fecha_cierre ? S5.fecha(o.fecha_cierre) : '') + '</td>' +
-        '<td class="foto">' + foto(o, 'antes') + '</td><td class="foto">' + foto(o, 'despues') + '</td></tr>';
+        '<td class="foto">' + foto(o, 'antes') + '</td><td class="foto">' + foto(o, 'despues') + '</td>' +
+        (borrar && OBS.puedeEliminar(o) ? '<td class="centro accion"><button type="button" class="btn-borrar-obs" data-borrar-obs="' + o.id + '" title="Eliminar observación N° ' + o.numero + '" aria-label="Eliminar">' + OBS.ICONO_BORRAR + '</button></td>'
+          : (borrar ? '<td></td>' : '')) + '</tr>';
     }).join('') + '</tbody></table></div>';
+};
+
+OBS.ICONO_BORRAR = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>';
+
+/** Mismo criterio que rpc_s5_obs_eliminar (0070): captura dentro del plazo; admin siempre; nunca con auditoría anulada. */
+OBS.puedeEliminar = function (o) {
+  if (!AT.puedeCapturar()) return false;
+  var a = o.auditoria_id ? OBS.auds[o.auditoria_id] || {} : {};
+  if (a.estado === 'anulada') return false;
+  if (AT.esAdmin()) return true;
+  return a.estado !== 'cerrada' && S5.enPlazoObs(o);
+};
+
+/** Borra la observación (queda copia en s5_obs_eliminadas y en la bitácora). */
+OBS.eliminar = function (o, alTerminar) {
+  var z = S5.zona(o.zona_id) || {};
+  if (!window.confirm('¿Eliminar la observación N° ' + o.numero + ' (' + (z.nombre || 'zona') + ')?\n\n«' + DR.recortar(o.descripcion || '', 120) +
+    '»\n\nSe borra con su seguimiento y fotos asociadas. Queda una copia de respaldo.')) return;
+  AT.rpc('rpc_s5_obs_eliminar', { p_observacion: o.id, p_origen: 'App' }).then(function () {
+    DR.vibrar(30);
+    OBS.lista = OBS.lista.filter(function (x) { return x.id !== o.id; });
+    DR.toast('Observación N° ' + o.numero + ' eliminada.');
+    if (alTerminar) alTerminar();
+    if (DR.vista === 'observaciones') OBS.pintar(false);
+  }).catch(function (e) { DR.toast('No se eliminó: ' + e.message, 'error'); });
 };
 
 OBS.descargarExcel = function () {
@@ -276,7 +308,8 @@ OBS.pintarDetalle = function (o, a, segs, opc) {
     '<div class="sep-titulo">Seguimiento</div><ul class="linea-tiempo">' + (linea || '<li>Sin movimientos.</li>') + '</ul>' +
     '<div class="acciones">' +
       (puede ? '<button type="button" class="btn verde" id="btnSeguimiento" style="flex:1">Registrar seguimiento</button>' : '') +
-      (editable ? '<button type="button" class="btn sec" id="btnEditarObs">Editar</button>' : '') + '</div>' +
+      (editable ? '<button type="button" class="btn sec" id="btnEditarObs">Editar</button>' : '') +
+      (puede && OBS.puedeEliminar(o) ? '<button type="button" class="btn sec btn-eliminar-obs" id="btnEliminarObs">Eliminar</button>' : '') + '</div>' +
     '<button type="button" class="res-cerrar-sec" id="btnCerrarObs">Cerrar</button>');
   FOTOS.pintar('#hojaTarjeta');
   FOTOS.enlazarBorrar('#hojaTarjeta', function (ruta) {
@@ -287,6 +320,9 @@ OBS.pintarDetalle = function (o, a, segs, opc) {
   });
   DR.$('#btnCerrarObs').onclick = UI.cerrarHoja;
   OBS.enlazarFotoDespues(o, opc);
+  if (DR.$('#btnEliminarObs')) DR.$('#btnEliminarObs').onclick = function () {
+    OBS.eliminar(o, function () { UI.cerrarHoja(); if (opc.alEliminar) opc.alEliminar(o); });
+  };
   if (DR.$('#btnSeguimiento')) DR.$('#btnSeguimiento').onclick = function () { OBS.abrirSeguimiento(o, a, opc); };
   if (DR.$('#btnEditarObs')) DR.$('#btnEditarObs').onclick = function () {
     OBS.abrirFormulario({ auditoria: a.id ? a : null, zona: z, observacion: o, detalle: opc, alGuardar: function (n) {

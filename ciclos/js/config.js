@@ -314,14 +314,40 @@ CONFIG.editarFundos = function (u) {
     '<button type="button" class="btn verde" id="btnFundosGuardar" style="flex:1">Guardar</button></div>');
   CONFIG.enlazarSelectorFundos('hojaFundos', function (lista) { elegidos = lista; });
   DR.$('#btnFundosCancelar').onclick = UI.cerrarHoja;
-  DR.$('#btnFundosGuardar').onclick = function () {
-    var btn = this;
+  // 0080: antes de quitarle fundos, se avisa qué pallets de Uva tiene en proceso en esos fundos.
+  // Los podrá terminar igual (son suyos); los cerrados dejan de verse en su celular, sin perderse.
+  var avisado = null;
+  var guardar = function (btn) {
     btn.disabled = true;
     AT.llamarFuncion('admin-usuarios', { accion: 'actualizar', id: u.id, fundos: elegidos }).then(function () {
       UI.cerrarHoja();
       DR.toast(u.nombre + ': ' + CONFIG.textoFundos(elegidos) + '.');
       return CONFIG.refrescar();
     }).catch(function (e) { btn.disabled = false; DR.toast(e.message, 'error'); });
+  };
+  DR.$('#btnFundosGuardar').onclick = function () {
+    var btn = this, clave = JSON.stringify(elegidos);
+    if (avisado === clave) { guardar(btn); return; }
+    btn.disabled = true;
+    AT.rpc('rpc_uva_en_proceso_fuera', { p_usuario: u.id, p_fundos: elegidos }).catch(function () { return []; }).then(function (lista) {
+      btn.disabled = false;
+      lista = lista || [];
+      if (!lista.length) { guardar(btn); return; }
+      avisado = clave;
+      var caja = DR.$('#avisoFundosUva');
+      if (!caja) {
+        caja = document.createElement('div');
+        caja.id = 'avisoFundosUva'; caja.className = 'aviso alerta'; caja.style.marginTop = '12px';
+        btn.closest('.acciones').before(caja);
+      }
+      caja.innerHTML = '<b>' + DR.esc(u.nombre) + ' tiene ' + lista.length + ' pallet(s) de Uva en proceso</b> en los fundos que le quitas:<br>' +
+        lista.map(function (p) {
+          return '· ' + DR.esc(p.fundo) + ' — pallet ' + DR.esc(p.pallet || 's/n') + (p.lote ? ' · lote ' + DR.esc(p.lote) : '') +
+            ' (' + DR.esc(p.fecha) + ', ' + p.etapas + '/8 etapas)';
+        }).join('<br>') +
+        '<br>Podrá <b>terminarlos</b> aunque le quites el fundo, porque son suyos. Sus pallets ya cerrados de esos fundos dejarán de verse en su celular (siguen guardados en Integra) y se le avisará el motivo.';
+      btn.textContent = 'Guardar de todos modos';
+    });
   };
 };
 

@@ -116,7 +116,8 @@ VISTAS.registros = function (cont) {
         '<div class="l2">' + DR.fechaCorta(r.fecha) + ' · Sem ' + TC.semana(r.fecha) + ' · ' + DR.esc(r.variedad) + ' · ' + DR.esc(r.grupo) + (r.planta ? ' → ' + DR.esc(r.planta) : '') + '</div>' +
         '<div class="l2"><b style="color:var(--texto)">Ciclo: ' + DR.dur(c.total) + '</b> · ' + c.completas + '/8 etapas' + (c.enMeta === false ? ' · <span style="color:var(--alerta)">sobre meta</span>' : '') + '</div>' +
         (r.nube && !r.local ? '<div class="l2">Registró ' + DR.esc(r.registrador || '—') + (r.dispositivo ? ' · ' + DR.esc(r.dispositivo) : '') + '</div>' : '') +
-        TC.barra(c) + (r.local && r.error && TC.pendiente(r) ? '<div class="aviso alerta">' + DR.esc(r.error) + '</div>' : '') + '</div>';
+        TC.barra(c) + (r.local && r.error && TC.pendiente(r) ? '<div class="aviso alerta">' + DR.esc(r.error) +
+          (r.rechazo ? '<br><small>Sigue guardado en este equipo. Intento ' + r.rechazo.intentos + '; se reintenta solo cada vez más espaciado, o ya mismo con «Subir». Si no te corresponde ese fundo, elimínalo.</small>' : '') + '</div>' : '') + '</div>';
     }).join('') : '<div class="vacio">No hay registros con estos filtros.</div>';
     DR.$$('#listaReg .reg').forEach(function (d) { d.onclick = function () { NUBE.abrir(d.getAttribute('data-id')); }; });
   };

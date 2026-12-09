@@ -137,6 +137,12 @@ REG.guardar = function (r) {
 
 /* ================================================ LISTA DE PALLETS */
 /** soloVer === true: pallet de otro equipo (sin «Marcar … ahora»; se abre en solo lectura). */
+/** Línea con el motivo, solo si este pallet del equipo no se pudo subir (rechazo, sesión, conexión). */
+REG.motivoTarjeta = function (r, soloVer) {
+  if (soloVer === true || !TC.pendiente(r) || !r.error) return '';
+  var txt = r.rechazo ? 'No aceptado por Integra: ' + r.rechazo.motivo + ' Sigue guardado en este equipo.' : 'No se pudo subir: ' + r.error;
+  return '<div class="cc-sub" style="color:var(--alerta);white-space:normal;text-align:left">' + DR.esc(txt) + '</div>';
+};
 REG.tarjetaHtml = function (r, i, l, soloVer) {
   var idx = REG.proxima(r), et = idx > -1 ? TC.ETAPAS[idx] : null, cerrado = r.estado === 'cerrado';
   var seg = TC.ETAPAS.map(function (e, i) {
@@ -155,7 +161,7 @@ REG.tarjetaHtml = function (r, i, l, soloVer) {
         (vivo ? '<span class="vivo" data-ini="' + r.etapas[et.id].ini + '">' + DR.crono(r.etapas[et.id].ini) + '</span>' : DR.hace(r.actualizado)) + '</span></div>' +
       '<div class="cc-sub">' + (REG.subtitulo(r) || 'Sin fundo') + (soloVer === true ? ' · ' + DR.esc(r.registrador || '—') + ' · equipo ' + DR.esc(r.dispositivo || (NUBE.ORIGEN[r.origen] || '')) : '') + '</div>' +
       '<div class="cc-pasos">' + seg + '</div>' +
-      '<div class="cc-sig">' + pie + DR.ICO.adelante + '</div></button>' +
+      '<div class="cc-sig">' + pie + DR.ICO.adelante + '</div>' + REG.motivoTarjeta(r, soloVer) + '</button>' +
     (sig ? '<button type="button" class="cc-rapido" data-rapido="' + r.id + '">' + DR.ICO.reloj +
       '<span>Marcar <b>' + DR.esc(REG.rotHora(sig.e, sig.campo).toLowerCase()) + '</b> ahora</span></button>' : '') +
   '</div>';
@@ -210,9 +216,9 @@ REG.pintarLista = function (cont) {
     var curso = locales.filter(function (r) { return r.estado !== 'cerrado'; });
     var cerr = locales.filter(function (r) { return r.estado === 'cerrado' && r.fecha === hoy; });
     var otros = NUBE.todos().filter(function (r) { return !r.local && r.origen !== 'planta' && r.estado !== 'cerrado' && coincide(r); });
-    var pend = TC.registros().filter(TC.pendiente).length;
+    var mp = SHEETS.motivoPendiente(), pend = mp.n;
     DR.$('#syncLista').innerHTML = '<div class="aviso' + (pend ? ' alerta' : ' ok') + '">' +
-      (pend ? '<b>' + pend + '</b> cambio(s) por subir: se suben solos apenas hay señal.' : 'Todo lo de este equipo ya está en Integra.') +
+      (pend ? mp.texto : 'Todo lo de este equipo ya está en Integra.') +
       (NUBE.hora ? ' Última lectura de Integra: ' + DR.hace(NUBE.hora) + '.' : '') + '</div>';
     DR.$('#listaPallets').innerHTML =
       '<div class="sep-titulo">En curso en este equipo (' + curso.length + ')</div>' + (curso.length ? curso.map(REG.tarjetaHtml).join('') : '<div class="vacio">No hay pallets en curso en este equipo.</div>') +

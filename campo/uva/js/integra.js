@@ -44,7 +44,8 @@ SHEETS.paquete = function (r) {
   var r1 = function (v) { return v === null || v === undefined ? '' : Math.round(v * 10) / 10; };
   var nombre = function (id) { return id ? TC.E[id].nombre : ''; };
   return {
-    accion: 'guardar', app: 'Integra · Tiempo Ciclo Uva v' + DR.VERSION,
+    // soporta_rechazo (0074): si Integra no acepta el pallet responde {rechazado, motivo} en vez de un error.
+    accion: 'guardar', app: 'Integra · Tiempo Ciclo Uva v' + DR.VERSION, soporta_rechazo: 'si',
     registrador: r.registrador || TC.cfg.usuario, dispositivo: r.dispositivo || TC.cfg.dispositivo,
     registro: {
       id: r.id, semana: TC.semana(r.fecha), fecha: r.fecha, campana: r.campana, zona: r.zona, fundo: r.fundo, lote: r.lote,
@@ -72,13 +73,64 @@ SHEETS.paquete = function (r) {
   };
 };
 
-SHEETS.subirPendientes = function (aviso) {
+/* ------------------------------ pallets que Integra rechaza ------------------------------
+ * Antes un rechazo (ej. «No tienes asignado el fundo…» tras rotar fundos) se reenviaba cada 30 s
+ * para siempre: el 30-nov un solo celular hizo 2 939 envíos rechazados. Ahora el pallet queda
+ * «rechazado» en el equipo (no se pierde), se reintenta a los 5, 15 y luego cada 60 min, y de
+ * inmediato si el usuario lo edita o toca «Subir». Integra guarda el paquete y el motivo (0074). */
+SHEETS.ESPERAS = [5, 15, 60];
+SHEETS.enEspera = function (r) {
+  var x = r.rechazo;
+  return !!(x && x.mod === r.actualizado && Date.now() < x.proximo);
+};
+SHEETS.porSubir = function (r) { return TC.pendiente(r) && !SHEETS.enEspera(r); };
+SHEETS.marcarRechazo = function (r, motivo) {
+  var act = TC.obtener(r.id);
+  if (!act) return;
+  var antes = act.rechazo && act.rechazo.motivo === motivo ? act.rechazo.intentos : 0;
+  var min = SHEETS.ESPERAS[Math.min(antes, SHEETS.ESPERAS.length - 1)];
+  act.rechazo = { motivo: motivo, intentos: antes + 1, mod: act.actualizado, en: new Date().toISOString(), proximo: Date.now() + min * 60000 };
+  act.error = motivo;
+  TC.guardarRegistro(act, true);
+  if (!antes) DR.toast('Integra no aceptó el pallet ' + TC.titulo(act) + ': ' + motivo + ' Sigue guardado en este equipo.', 'error');
+};
+
+/**
+ * Por qué hay cambios «por subir», en palabras del usuario. Antes siempre decía «se suben solos
+ * apenas hay señal», aunque hubiera señal y el motivo fuera otro (rechazo, sesión vencida…).
+ * Devuelve { n, texto } (texto vacío si no hay nada pendiente).
+ */
+SHEETS.motivoPendiente = function () {
+  var pend = TC.registros().filter(TC.pendiente), n = pend.length;
+  if (!n) return { n: 0, texto: '' };
+  var rech = pend.filter(function (r) { return r.rechazo && r.rechazo.mod === r.actualizado; });
+  var cortado = pend.filter(function (r) { return !r.rechazo && r.error && /sesión|conexión|tiempo de espera/i.test(r.error); });
+  var partes = [];
+  if (!SHEETS.hayRed()) partes.push('<b>' + n + '</b> cambio(s) guardados en este equipo. <b>Sin señal</b>: se suben solos cuando vuelva.');
+  else if (!SHEETS.configurado()) partes.push('<b>' + n + '</b> cambio(s) por subir: <b>inicia sesión</b> en Integra para subirlos.');
+  else if (SHEETS.subiendo) partes.push('Subiendo <b>' + n + '</b> cambio(s)…');
+  else {
+    var normales = n - rech.length - cortado.length;
+    if (normales > 0) partes.push('<b>' + normales + '</b> cambio(s) recién hechos: se suben solos en unos segundos.');
+    if (cortado.length) partes.push('<b>' + cortado.length + '</b> no se pudieron subir: ' + DR.esc(cortado[0].error) +
+      (/sesión/i.test(cortado[0].error) ? ' Vuelve a entrar con tu usuario.' : ' Se reintenta solo cada 30 s.'));
+  }
+  if (rech.length) {
+    var r0 = rech[0], prox = r0.rechazo.proximo ? DR.hhmm(new Date(r0.rechazo.proximo).toISOString()) : '';
+    partes.push('<b>' + rech.length + '</b> pallet(s) <b>no aceptados por Integra</b> (' + DR.esc(TC.titulo(r0)) + (rech.length > 1 ? ' y otros' : '') + '): ' +
+      DR.esc(r0.rechazo.motivo) + ' Siguen guardados en este equipo' + (prox ? '; se reintenta a las ' + prox : '') + ' o toca «Subir» en Registros.');
+  }
+  return { n: n, texto: partes.join('<br>') };
+};
+
+SHEETS.subirPendientes = function (aviso, manual) {
   aviso = aviso || function () {};
   if (SHEETS.subiendo) return Promise.reject(new Error('Ya hay una subida en curso.'));
   if (!SHEETS.configurado()) return Promise.reject(new Error('Inicia sesión en Integra para subir.'));
   if (!SHEETS.hayRed()) return Promise.reject(new Error('No hay conexión. Tus registros siguen guardados en el equipo.'));
   SHEETS.subiendo = true;
-  var pend = TC.registros().filter(TC.pendiente).reverse(), hechos = 0, errores = 0;
+  // Con «Subir» (manual) se reintentan también los rechazados que estaban esperando.
+  var pend = TC.registros().filter(manual ? TC.pendiente : SHEETS.porSubir).reverse(), hechos = 0, errores = 0;
 
   /** Primero las bajas: registros eliminados en el equipo que ya estaban en Integra. */
   function bajas() {
@@ -93,10 +145,18 @@ SHEETS.subirPendientes = function (aviso) {
     var r = pend[i], modEnviado = r.actualizado;
     aviso({ total: pend.length, hechos: hechos });
     return SHEETS.llamar(SHEETS.paquete(r)).then(function (res) {
+      if (res && res.rechazado) {
+        errores++;
+        SHEETS.marcarRechazo(r, res.motivo || 'Integra rechazó el registro.');
+        return siguiente(i + 1);
+      }
       // Eliminado en Integra o de otra persona (usuario en «Solo sus ciclos»): se borra la copia del equipo.
       if (res && (res.eliminado || res.ajeno)) {
         TC.olvidar(r.id);
-        DR.toast('Pallet ' + TC.titulo(r) + (res.eliminado ? ' ya fue eliminado en Integra' : ' es de ' + (res.registrador || 'otra persona')) + ': se quitó de este equipo.', 'info');
+        NUBE.avisar(res.eliminado
+          ? 'Pallet ' + TC.titulo(r) + ' fue eliminado en Integra. Lo que marcaste después no se guardó porque el pallet ya no existe allá.'
+          : 'Pallet ' + TC.titulo(r) + ' es de ' + (res.registrador || 'otra persona') + ' y tu usuario está en «Solo sus ciclos». Sigue guardado en Integra.',
+          res.eliminado ? 'eliminado' : 'permiso');
         hechos++;
         return siguiente(i + 1);
       }
@@ -104,7 +164,7 @@ SHEETS.subirPendientes = function (aviso) {
       var act = res && res.id && res.id !== r.id ? TC.renombrar(r.id, res.id) : TC.obtener(r.id);
       if (act) {
         // Con otro ID se vuelve a subir con el vigente (Integra ya tiene lo combinado; no duplica).
-        act.subidoMod = res && res.id && res.id !== r.id ? '' : modEnviado; act.subido = new Date().toISOString(); act.error = '';
+        act.subidoMod = res && res.id && res.id !== r.id ? '' : modEnviado; act.subido = new Date().toISOString(); act.error = ''; delete act.rechazo;
         // Lo que otra persona tomó en este ciclo entra al equipo; se vuelve a subir para recalcular minutos y esperas.
         if (res && res.fila && TC.fusionar(act, NUBE.aRegistro(res.fila))) act.actualizado = new Date().toISOString();
         TC.guardarRegistro(act, true); SHEETS.ponerLlegada(act, res);
@@ -114,9 +174,13 @@ SHEETS.subirPendientes = function (aviso) {
       return siguiente(i + 1);
     }, function (e) {
       errores++;
-      var act = TC.obtener(r.id);
-      if (act) { act.error = e.message; TC.guardarRegistro(act, true); }
-      if (/conexión|tiempo de espera|sesión venció/i.test(e.message)) return { total: pend.length, hechos: hechos, errores: errores, cortado: e.message };
+      if (/conexión|tiempo de espera|sesión venció/i.test(e.message)) {
+        var act = TC.obtener(r.id);
+        if (act) { act.error = e.message; TC.guardarRegistro(act, true); }
+        return { total: pend.length, hechos: hechos, errores: errores, cortado: e.message };
+      }
+      // Integra lo rechazó (no es la señal): se espera antes de reintentar (base sin 0074 o otro motivo).
+      SHEETS.marcarRechazo(r, e.message);
       return siguiente(i + 1);
     });
   }
@@ -133,7 +197,7 @@ SHEETS.subirPendientes = function (aviso) {
 };
 
 SHEETS.subir = function (silencioso) {
-  return SHEETS.subirPendientes().then(function (res) {
+  return SHEETS.subirPendientes(null, !silencioso).then(function (res) {
     var msg = res.total ? res.hechos + ' de ' + res.total + ' subido(s)' + (res.errores ? ' · ' + res.errores + ' con error' : '') : 'No había nada pendiente.';
     if (!silencioso || res.hechos) DR.toast(res.cortado ? res.cortado + ' ' + msg : msg, res.errores ? 'error' : 'ok');
     APP.estado();
@@ -166,13 +230,16 @@ SHEETS.ponerLlegada = function (r, d) {
   SHEETS.pronto();
 };
 
-/** Consulta las llegadas que marcó planta para los pallets en curso ya subidos (con placa). */
+/** Consulta las llegadas que marcó planta para los pallets en curso ya subidos (con placa).
+ *  Como máximo una vez por minuto y solo con la app a la vista (antes: cada 30 s, ~5 000 consultas/día). */
+SHEETS.LLEGADAS_CADA = 60000;
 SHEETS.llegadas = function () {
+  if (document.hidden || (SHEETS._llegadasT && Date.now() - SHEETS._llegadasT < SHEETS.LLEGADAS_CADA)) return;
   var ids = TC.registros().filter(function (r) {
     return r.estado !== 'cerrado' && r.subidoMod && r.placa && !r.etapas.tra.fin;
   }).map(function (r) { return r.id; });
   if (!ids.length || SHEETS._consultando) return;
-  SHEETS._consultando = true;
+  SHEETS._consultando = true; SHEETS._llegadasT = Date.now();
   sb.rpc('rpc_uva_campo_llegadas', { p_ids: ids }).then(function (res) {
     SHEETS._consultando = false;
     (res.data || []).forEach(function (d) { SHEETS.ponerLlegada(TC.obtener(d.id), d); });
@@ -186,7 +253,7 @@ SHEETS.auto = function () {
   SHEETS.llegadas();
   if (SHEETS.subiendo) { SHEETS._otraVez = true; return; }
   SHEETS.lotesNuevos();
-  if (!TC.registros().some(TC.pendiente) && !TC.cfg.bajas.length) return;
+  if (!TC.registros().some(SHEETS.porSubir) && !TC.cfg.bajas.length) return;
   SHEETS.subir(true).then(function () {
     if (DR.vista === 'registros' || (DR.vista === 'registrar' && REG.vista === 'lista')) APP.ir(DR.vista, true);
     if (SHEETS._otraVez) { SHEETS._otraVez = false; SHEETS.auto(); }

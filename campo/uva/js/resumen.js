@@ -114,9 +114,10 @@ VISTAS.resumen = function (cont) {
   RSU._vivo = setInterval(function () {
     if (DR.vista !== 'resumen') { clearInterval(RSU._vivo); return; }
     if (document.hidden || DR.$('#hoja:not(.oculto)')) return;
+    // En vivo cada minuto; nube.js trae solo lo que cambió (unos cientos de bytes si no hubo cambios).
     var antes = NUBE.hora;
     NUBE.cargar(true).then(function () { if (DR.vista === 'resumen' && NUBE.hora !== antes) RSU.pintar(cont, true); });
-  }, 30000);
+  }, 60000);
 };
 
 RSU.pintar = function (cont, quieto) {

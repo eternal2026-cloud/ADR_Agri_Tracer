@@ -24,6 +24,7 @@ APP.ir = function (vista, sinAnimar) {
 
 /** Chip superior y globito de pendientes en la barra inferior. */
 APP.estado = function () {
+  if (window.NUBE && NUBE.avisos && NUBE.avisos.length) NUBE.mostrarAvisos();
   var pend = TC.registros().filter(TC.pendiente).length;
   var chip = DR.$('#chipDatos'), txt;
   chip.classList.remove('ok', 'alerta');
@@ -50,9 +51,11 @@ APP.iniciarApp = function () {
     if (DR.vista === 'resumen') { DR.toast('Sin señal: el Resumen vuelve cuando haya conexión. Puedes seguir registrando.', 'info'); APP.ir('registrar'); }
   });
   // Al volver a la app (desde otra app o al encender la pantalla) se sube lo pendiente.
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) { APP.estado(); SHEETS.auto(); } });
-  // Sincroniza cada 30 s (sube lo pendiente y trae lo de los demás equipos).
-  setInterval(function () { APP.estado(); SHEETS.auto(); NUBE.cargar(); }, 30000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { APP.estado(); SHEETS.auto(); NUBE.cargar(); } });
+  // Cada 30 s sube lo pendiente (sin pendientes no consulta nada). Lo de los demás equipos se trae
+  // cada 2 min y solo con la app a la vista; nube.js baja únicamente lo que cambió (0074).
+  setInterval(function () { APP.estado(); SHEETS.auto(); }, 30000);
+  setInterval(function () { if (!document.hidden) NUBE.cargar(); }, 120000);
   window.addEventListener('focus', function () { SHEETS.auto(); });
   APP.enlazarAtras();
   ALERTAS.iniciar();

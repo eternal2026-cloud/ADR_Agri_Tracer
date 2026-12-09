@@ -9,37 +9,102 @@
  * así TC.calcular sirve para los dos; la parte de planta va en r.pl.
  * ==========================================================================*/
 
-var NUBE = { filas: DR.leer('tcu.nube', []), hora: DR.leer('tcu.nubeHora', ''), cargando: null, error: '' };
+var NUBE = { filas: DR.leer('tcu.nube', []), hora: DR.leer('tcu.nubeHora', ''), marca: DR.leer('tcu.nubeMarca', ''),
+  completa: DR.leer('tcu.nubeCompleta', null), cargando: null, error: '' };
 
 NUBE.COLS = 'id,origen,ambito,registrador,dispositivo,usuario_id,registro,etapas,fecha,campana,zona,fundo,lote,variedad,grupo,pallet,placa,' +
   'planta,planta_destino,linea,estado,vinculado,hora_llegada,hora_recepcion,ini_descarga,fin_descarga,ini_abastecimiento,planta_usuario,' +
   't_espera_recepcion,t_espera_descarga,t_descarga,t_espera_abastecimiento,t_en_planta,t_ciclo_completo,actualizado_en,eliminado,fusionado_en';
 
-/** Trae los ciclos de la base (máx. una vez cada 15 s salvo forzar). Nunca falla: sin señal queda la copia. */
+/* ------------------------------ solo lo que cambió (0074) ------------------------------
+ * Antes cada celular bajaba TODA la tabla (~6 MB) cada 30 s: fue lo que agotó el tráfico de
+ * Supabase (nov-2026). Ahora se baja completa una vez al día (o si cambian los permisos del
+ * usuario: fundos, rol, «solo sus ciclos») y el resto de veces solo las filas con
+ * actualizado_en posterior a la última recibida (incluye las eliminadas, para quitarlas).
+ * La base pone actualizado_en en cada cambio (trigger trg_uva_calcular) y nunca borra filas. */
+NUBE.CADA = 60000;                      // como máximo una consulta por minuto, salvo forzar
+NUBE.COMPLETA_CADA = 24 * 3600000;      // descarga completa: una vez al día
+NUBE.SOLAPE = 120000;                   // se repiten 2 min hacia atrás: nada se escapa por relojes o transacciones lentas
+NUBE.LIMITE_CAMBIOS = 1000;             // si cambiaron más filas que esto, se hace la completa
+
+/** Lo que decide qué filas deja ver la base: si cambia, hay que bajar todo de nuevo. */
+NUBE.firmaPermisos = function () {
+  var p = window.AT && AT.perfil;
+  return p ? JSON.stringify([p.id, p.rol, p.fundos || [], !!p.uva_solo_propios, p.accesos || []]) : '';
+};
+NUBE.tocaCompleta = function () {
+  var c = NUBE.completa;
+  return !c || !NUBE.marca || c.firma !== NUBE.firmaPermisos() || Date.now() - c.t > NUBE.COMPLETA_CADA;
+};
+/** Marca = mayor actualizado_en recibido (hora del servidor, no la del celular). */
+NUBE.subirMarca = function (datos) {
+  var m = NUBE.marca ? Date.parse(NUBE.marca) : 0;
+  datos.forEach(function (f) { var t = Date.parse(f.actualizado_en || ''); if (t > m) m = t; });
+  if (m) NUBE.marca = new Date(m).toISOString();
+};
+
+/** Trae los ciclos de la base (máx. una vez por minuto salvo forzar; nada con la app oculta). Nunca falla: sin señal queda la copia. */
 NUBE.cargar = function (forzar) {
   if (NUBE.cargando) return NUBE.cargando;
-  if (!forzar && NUBE._t && Date.now() - NUBE._t < 15000) return Promise.resolve(NUBE.filas);
+  if (!forzar && NUBE._t && Date.now() - NUBE._t < NUBE.CADA) return Promise.resolve(NUBE.filas);
+  if (!forzar && document.hidden) return Promise.resolve(NUBE.filas);
   if (!SHEETS.configurado() || !SHEETS.hayRed()) return Promise.resolve(NUBE.filas);
-  // También los que Integra unió a otro por N° de pallet (eliminado + fusionado_en): este equipo adopta el ID vigente.
-  var inicio = new Date().toISOString();
-  var q = sb.from('uva_ciclos').select(NUBE.COLS);
-  q = NUBE._viejo ? q.eq('eliminado', false) : q.or('eliminado.eq.false,fusionado_en.not.is.null');
-  NUBE.cargando = q
+  NUBE.cargando = (NUBE.tocaCompleta() ? NUBE.cargarCompleta() : NUBE.cargarCambios()).then(function () {
+    NUBE.cargando = null; NUBE.error = ''; NUBE._t = Date.now();
+    NUBE.hora = new Date().toISOString();
+    DR.guardar('tcu.nube', NUBE.filas); DR.guardar('tcu.nubeHora', NUBE.hora);
+    DR.guardar('tcu.nubeMarca', NUBE.marca); DR.guardar('tcu.nubeCompleta', NUBE.completa);
+    return NUBE.filas;
+  }, function (e) { NUBE.cargando = null; NUBE.error = String(e && e.message || e); return NUBE.filas; });
+  return NUBE.cargando;
+};
+
+/** Todo lo que el usuario puede ver (como antes). También los unidos a otro por N° de pallet (eliminado + fusionado_en). */
+NUBE.cargarCompleta = function () {
+  var inicio = new Date().toISOString(), firma = NUBE.firmaPermisos();
+  return sb.from('uva_ciclos').select(NUBE.COLS).or('eliminado.eq.false,fusionado_en.not.is.null')
     .order('fecha', { ascending: false }).limit(3000).then(function (r) {
-      NUBE.cargando = null;
-      if (r.error && /fusionado_en/.test(r.error.message)) { NUBE.COLS = NUBE.COLS.replace(',eliminado,fusionado_en', ''); NUBE._viejo = true; return NUBE.cargar(true); }
-      if (r.error) { NUBE.error = r.error.message; return NUBE.filas; }
-      NUBE.error = ''; NUBE._t = Date.now();
+      if (r.error) throw new Error(r.error.message);
       var datos = r.data || [];
       datos.filter(function (f) { return f.fusionado_en && TC.obtener(f.id); }).forEach(function (f) { TC.renombrar(f.id, f.fusionado_en); });
       NUBE.filas = datos.filter(function (f) { return !f.eliminado; }).map(NUBE.aRegistro);
       NUBE.adoptar(NUBE.filas);
       NUBE.limpiar(datos, inicio);
-      NUBE.hora = new Date().toISOString();
-      DR.guardar('tcu.nube', NUBE.filas); DR.guardar('tcu.nubeHora', NUBE.hora);
-      return NUBE.filas;
-    }, function (e) { NUBE.cargando = null; NUBE.error = String(e && e.message || e); return NUBE.filas; });
-  return NUBE.cargando;
+      NUBE.marca = ''; NUBE.subirMarca(datos);
+      if (!NUBE.marca) NUBE.marca = inicio;
+      NUBE.completa = { t: Date.now(), firma: firma };
+    });
+};
+
+/** Solo las filas que cambiaron desde la marca (con solape). Se mezclan con la copia por ID. */
+NUBE.cargarCambios = function () {
+  var desde = new Date(Date.parse(NUBE.marca) - NUBE.SOLAPE).toISOString();
+  return sb.from('uva_ciclos').select(NUBE.COLS).gte('actualizado_en', desde)
+    .order('actualizado_en', { ascending: true }).limit(NUBE.LIMITE_CAMBIOS).then(function (r) {
+      if (r.error) throw new Error(r.error.message);
+      var datos = r.data || [];
+      if (datos.length >= NUBE.LIMITE_CAMBIOS) return NUBE.cargarCompleta();
+      if (!datos.length) return;
+      datos.filter(function (f) { return f.fusionado_en && TC.obtener(f.id); }).forEach(function (f) { TC.renombrar(f.id, f.fusionado_en); });
+      var pos = {}, nuevos = [], eliminados = [];
+      NUBE.filas.forEach(function (x, i) { pos[x.id] = i; });
+      datos.forEach(function (f) {
+        if (f.eliminado) {
+          if (pos[f.id] !== undefined) NUBE.filas[pos[f.id]] = null;
+          // Si este equipo tiene la copia (sin cambios), se pregunta el motivo y se avisa.
+          var l = TC.obtener(f.id);
+          if (l && !f.fusionado_en && l.subidoMod && !TC.pendiente(l)) eliminados.push(f.id);
+          return;
+        }
+        var reg = NUBE.aRegistro(f);
+        nuevos.push(reg);
+        if (pos[f.id] !== undefined) NUBE.filas[pos[f.id]] = reg; else { pos[f.id] = NUBE.filas.length; NUBE.filas.push(reg); }
+      });
+      NUBE.filas = NUBE.filas.filter(Boolean);
+      NUBE.adoptar(nuevos);
+      NUBE.subirMarca(datos);
+      if (eliminados.length) NUBE.porQue(eliminados);
+    });
 };
 
 /**
@@ -56,16 +121,90 @@ NUBE.adoptar = function (filas) {
 };
 
 /**
- * Copias del equipo que ya se subieron, sin cambios pendientes, y que Integra ya no devuelve: se
- * eliminaron allá o son de otra persona y el usuario está en «Solo sus ciclos» (la base no se las
- * muestra). Se borran del equipo para que no se vean ni se vuelvan a subir.
+ * Copias del equipo ya subidas, sin cambios pendientes, que Integra ya no devuelve al leer.
+ * Antes se borraban con «ya no están en Integra o son de otra persona», y casi siempre era falso:
+ * eran pallets propios sin fundo o de un fundo que el admin le quitó (caso 09-dic, 0080).
+ * Ahora se pregunta a Integra POR QUÉ (rpc_uva_por_que) y solo se quita lo que de verdad ya no
+ * corresponde, con un aviso que dice el motivo exacto y se queda hasta que el usuario lo toque.
+ * Si no se puede preguntar (sin señal, base antigua), no se quita nada.
  */
 NUBE.limpiar = function (datos, inicio) {
   var ids = {};
   datos.forEach(function (f) { ids[f.id] = true; });
-  var quitados = TC.registros().filter(function (l) { return l.subidoMod && l.subido && l.subido < inicio && !TC.pendiente(l) && !ids[l.id]; }).map(function (l) { return l.id; });
-  quitados.forEach(TC.olvidar);
-  if (quitados.length) DR.toast(quitados.length + ' pallet(s) quitados de este equipo: ya no están en Integra o son de otra persona.', 'info');
+  var faltan = TC.registros().filter(function (l) { return l.subidoMod && l.subido && l.subido < inicio && !TC.pendiente(l) && !ids[l.id]; });
+  if (faltan.length) NUBE.porQue(faltan.map(function (l) { return l.id; }));
+};
+
+/** Pregunta a Integra por qué estos pallets ya no le llegan al equipo y actúa según el motivo. */
+NUBE.porQue = function (ids) {
+  if (!ids.length || NUBE._preguntando) return Promise.resolve();
+  NUBE._preguntando = true;
+  return sb.rpc('rpc_uva_por_que', { p_ids: ids }).then(function (r) {
+    NUBE._preguntando = false;
+    if (r.error) return;                                   // base sin 0080: no se quita nada
+    (r.data || []).forEach(function (m) {
+      var l = TC.obtener(m.id);
+      if (!l || TC.pendiente(l)) return;                   // cambió mientras tanto: manda lo del equipo
+      var t = 'Pallet ' + TC.titulo(l), f = m.fundo || l.fundo || 'sin fundo';
+      switch (m.motivo) {
+        case 'eliminado':
+          TC.olvidar(l.id);
+          NUBE.avisar(t + ' fue eliminado en Integra' + (m.eliminado_por ? ' por ' + m.eliminado_por : '') +
+            (m.eliminado_en ? ' (' + DR.fechaCorta(String(m.eliminado_en).slice(0, 10)) + ' ' + DR.hhmm(m.eliminado_en) + ')' : '') +
+            '. Por eso ya no está en este equipo.', 'eliminado');
+          break;
+        case 'unido':
+          if (m.unido_en) TC.renombrar(l.id, m.unido_en);  // se juntó con otro por su N° de pallet
+          break;
+        case 'fundo':
+          TC.olvidar(l.id);
+          NUBE.avisar(/cerrad/i.test(m.estado || '')
+            ? t + ' está cerrado y guardado en Integra. Ya no se muestra en este equipo porque ya no tienes asignado el fundo ' + f + '. No se perdió nada.'
+            : t + ' (en proceso, fundo ' + f + ') sigue guardado en Integra, pero ya no tienes asignado ese fundo. Lo puede terminar ' +
+              (m.registrador ? m.registrador + ' (quien lo empezó)' : 'quien lo empezó') + ' o alguien que tenga ' + f + '.', 'permiso');
+          break;
+        case 'ajeno':
+          TC.olvidar(l.id);
+          NUBE.avisar(t + ' es de ' + (m.registrador || 'otra persona') + ' y tu usuario está en «Solo sus ciclos». Sigue guardado en Integra.', 'permiso');
+          break;
+        case 'sin_acceso':
+          TC.olvidar(l.id);
+          NUBE.avisar(t + ' sigue guardado en Integra, pero tu usuario ya no tiene acceso a Tiempo de ciclo Uva. Pide al administrador que te lo vuelva a dar.', 'permiso');
+          break;
+        case 'no_existe':
+          // Nunca llegó a Integra (o se perdió): se vuelve a subir en lugar de borrarlo.
+          l.subidoMod = ''; TC.guardarRegistro(l, true);
+          NUBE.avisar(t + ' no estaba en Integra: se vuelve a subir desde este equipo.', 'info');
+          break;
+        // 'visible': llegó tarde en la lectura; no se toca.
+      }
+    });
+    if (window.APP && APP.estado) APP.estado();
+  }, function () { NUBE._preguntando = false; });
+};
+
+/* ------------------------------ avisos que no se pierden ------------------------------
+ * Un toast dura 3 s y no dice qué pallet era. Estos avisos quedan guardados en el equipo y se
+ * muestran en una hoja (con la hora) hasta que el usuario toca «Entendido». */
+NUBE.avisos = DR.leer('tcu.avisos', []);
+NUBE.avisar = function (texto, tipo) {
+  NUBE.avisos.push({ t: new Date().toISOString(), texto: texto, tipo: tipo || 'info' });
+  NUBE.avisos = NUBE.avisos.slice(-30);
+  DR.guardar('tcu.avisos', NUBE.avisos);
+  NUBE.mostrarAvisos();
+};
+NUBE.mostrarAvisos = function () {
+  if (!NUBE.avisos.length) return;
+  var h = DR.$('#hoja');
+  if (!h || !h.classList.contains('oculto')) return;      // hay otra hoja abierta: se muestra después
+  DR.hoja('<h3>Avisos de tus pallets</h3>' +
+    '<div style="max-height:56vh;overflow:auto">' + NUBE.avisos.map(function (a) {
+      return '<div class="aviso' + (a.tipo === 'eliminado' ? ' alerta' : '') + '" style="margin-bottom:8px">' + DR.esc(a.texto) + '<br><small style="color:var(--texto-2)">' + DR.hhmm(a.t) + ' · ' + DR.fechaCorta(a.t.slice(0, 10)) + '</small></div>';
+    }).join('') + '</div>' +
+    '<button class="btn verde bloque" id="hAvisosOk" type="button" style="margin-top:10px">Entendido</button>', function () {
+      DR.$('#hojaFondo').onclick = null;                   // no se cierra tocando afuera: hay que leerlo
+      DR.$('#hAvisosOk').onclick = function () { NUBE.avisos = []; DR.guardar('tcu.avisos', []); DR.cerrarHoja(); };
+    });
 };
 
 /** Fila de uva_ciclos → registro con la forma de TC.nuevo (+ origen, ámbito y la parte de planta). */

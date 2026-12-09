@@ -318,6 +318,8 @@ TC.situacion = function (r) {
   return { etapa: 'Ciclo completo', id: '', n: 9, estado: 'Completo', desde: r.etapas.tra.fin };
 };
 TC.etiquetaEstado = function (r) {
+  // Integra no lo aceptó (ej. fundo ya no asignado): sigue en el equipo, con el motivo a la vista.
+  if (r.rechazo && r.subidoMod !== r.actualizado) return ['Rechazado por Integra', 'error'];
   if (r.estado !== 'cerrado') {
     var arriba = r.subidoMod === r.actualizado;
     if (TC.enProceso(r)) return arriba ? ['En proceso · en vivo', 'subido'] : ['En proceso · por subir', ''];

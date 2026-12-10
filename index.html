@@ -195,6 +195,38 @@ function pintarLanding() {
   DR.$('#splash').style.display = 'none';
   DR.$('#landing').classList.remove('oculto');
   DR.entrarPaneles('#landing');
+  bienvenidaFiestas(nombre);
+}
+
+/**
+ * Bienvenida de fiestas (js/bienvenida-navidad.js): del 1-dic al 6-ene, una vez al día por usuario.
+ * Desde el 1-ene saluda por Año Nuevo. ?navidad=1 la muestra siempre (para probarla o grabarla).
+ * Fuera de temporada no descarga nada.
+ */
+function bienvenidaFiestas(nombre) {
+  var forzar = /[?&]navidad=1\b/.test(location.search);
+  var hoy = new Date(), md = (hoy.getMonth() + 1) * 100 + hoy.getDate();
+  if (!forzar && md < 1201 && md > 106) return;
+  var dia = hoy.getFullYear() + '-' + (hoy.getMonth() + 1) + '-' + hoy.getDate();
+  var clave = 'integra-fiestas:' + ((AT.perfil && AT.perfil.id) || nombre) + ':' + dia;
+  try { if (!forzar && localStorage.getItem(clave)) return; } catch (e) { /* sin localStorage: se muestra */ }
+  // Nombre y primer apellido, sin pasar de 22 letras (el canvas escribe en grande).
+  var corto = '';
+  String(nombre || '').trim().split(/\s+/).slice(0, 2).forEach(function (p) { if ((corto + ' ' + p).trim().length <= 22) corto = (corto + ' ' + p).trim(); });
+  var anioNuevo = md <= 106;
+  DR.cargarScript('js/bienvenida-navidad.js?v=2').then(function () {
+    window.BienvenidaNavidad.init({
+      titulo: anioNuevo ? 'Feliz Año Nuevo' : 'Feliz Navidad',
+      usuario: corto,
+      mensaje: anioNuevo
+        ? 'Gracias por todo lo que construimos el año pasado en campo y planta. Que este nuevo año venga con salud, mejora continua y buenas cosechas.'
+        : 'Gracias por todo lo que construimos este año en campo y planta. Que estas fiestas te encuentren en casa y con los tuyos.',
+      firma: 'Ingeniería de Procesos · Don Ricardo',
+      textoBoton: 'Entrar a Integra',
+      forzar: true, unaVezPorSesion: false
+    });
+    try { localStorage.setItem(clave, '1'); } catch (e) { /* nada */ }
+  }).catch(function () { /* sin señal: se omite la bienvenida */ });
 }
 
 /** Horario que deja fuera ahora a todas las claves asignadas de x (null si alguna está en horario). */

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bienvenida de Navidad · demo</title>
+<style>
+  html,body{margin:0;height:100%;background:#120a05;font-family:Roboto,system-ui,sans-serif}
+  .repetir{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);font:600 14px Roboto,system-ui,sans-serif;
+    color:#fff;background:#19A9DC;border:0;border-radius:4px;padding:12px 22px;cursor:pointer}
+</style>
+</head>
+<body>
+<!--
+  Demo de js/bienvenida-navidad.js. Parámetros en la URL (todos opcionales):
+    ?usuario=Ronald%20Lopez&titulo=Feliz%20Navidad&mensaje=...&firma=...&boton=...&duracion=12000
+    &grabar=1   sin botón «Ver otra vez» y sin cierre automático (para grabar video)
+-->
+<button class="repetir" id="repetir" type="button">Ver otra vez</button>
+<script src="../../js/bienvenida-navidad.js"></script>
+<script>
+  var q = new URLSearchParams(location.search);
+  var grabar = q.get('grabar') === '1';
+  var opciones = {
+    titulo: q.get('titulo') || 'Feliz Navidad',
+    usuario: q.has('usuario') ? q.get('usuario') : 'Ronald Lopez',
+    mensaje: q.get('mensaje') || 'Gracias por todo lo que construimos este año en campo y planta. Que estas fiestas te encuentren en casa y con los tuyos.',
+    firma: q.has('firma') ? q.get('firma') : 'Ingeniería de Procesos · Don Ricardo',
+    textoBoton: q.get('boton') || 'Entrar a Integra',
+    duracion: grabar ? 0 : Number(q.get('duracion') || 12000),
+    forzar: true, unaVezPorSesion: false
+  };
+  if (grabar) document.getElementById('repetir').remove();
+  else document.getElementById('repetir').onclick = function () { BienvenidaNavidad.detener(); BienvenidaNavidad.mostrar(opciones); };
+  BienvenidaNavidad.mostrar(opciones);
+  // &sinboton=1: oculta el botón (video genérico para otros proyectos).
+  if (q.get('sinboton') === '1') {
+    var raiz = document.querySelector('[data-bienvenida-navidad]');
+    var st = document.createElement('style');
+    st.textContent = 'button{visibility:hidden}';
+    (raiz.shadowRoot || raiz).appendChild(st);
+  }
+</script>
+</body>
+</html>

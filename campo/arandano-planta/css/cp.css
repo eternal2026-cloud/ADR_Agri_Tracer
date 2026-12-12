@@ -1,0 +1,73 @@
+/* =============================================================
+   ARÁNDANO CAMPO-PLANTA — solo lo propio del módulo; el resto viene de ../../css/estilos.css
+   ============================================================= */
+
+/* ---------- guía plegable «¿Cómo se usa?» ---------- */
+.cp-guia{margin:0 0 14px;border:1px solid var(--borde);border-radius:14px;background:var(--panel)}
+.cp-guia summary{display:flex;align-items:center;gap:8px;padding:10px 13px;cursor:pointer;list-style:none;font-size:14.5px;font-weight:500;color:#4FC3F0}
+.cp-guia summary::-webkit-details-marker{display:none}
+.cp-guia summary svg{width:18px;height:18px;transition:transform .2s}
+.cp-guia[open] summary svg{transform:rotate(90deg)}
+.cp-guia ul{margin:0;padding:0 14px 12px 32px;font-size:14px;color:var(--texto-2);display:grid;gap:5px}
+:root[data-tema="claro"] .cp-guia summary{color:#0077A3}
+
+/* ---------- tarjeta de ciclo: 12 segmentos (5 Campo + 7 Planta) ---------- */
+.cp-etq-grupos{display:grid;grid-template-columns:5fr 7fr;gap:10px;margin:10px 0 -6px;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--texto-3);font-weight:600}
+.cc-pasos.doce{grid-template-columns:repeat(5,minmax(0,1fr)) 6px repeat(7,minmax(0,1fr));gap:3px}
+.cc-pasos.doce i:nth-child(6){grid-column:7}
+.cp-acc{display:flex;gap:3px;margin-top:3px;justify-content:flex-end}
+.cp-acc .cc-rapido{flex:1;margin-top:0;width:auto;border-radius:6px 6px 6px 14px}
+.cp-firmeza{flex:0 0 auto;min-width:78px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:6px 10px;border-radius:6px 6px 14px 6px;border:1px solid var(--borde);background:#1A1411;color:var(--texto);font-family:var(--fuente);cursor:pointer;line-height:1.15}
+.cp-firmeza b{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
+.cp-firmeza small{font-size:11px;color:var(--texto-3)}
+.cp-firmeza.con-valor{border-color:#0097CE;background:color-mix(in srgb,#0097CE 14%,#1A1411)}
+.cp-acc .cp-firmeza:only-child{border-radius:6px 6px 14px 14px}
+:root[data-tema="claro"] .cp-firmeza{background:#FFFFFF}
+:root[data-tema="claro"] .cp-firmeza.con-valor{background:color-mix(in srgb,#0097CE 10%,#FFFFFF)}
+.cp-pct{display:flex;align-items:center;gap:8px}
+.cp-pct input{flex:1;font-size:22px;font-variant-numeric:tabular-nums}
+.cp-pct span{font-size:22px;font-weight:600;color:var(--texto-2)}
+
+/* ---------- asistente: 12 pasos agrupados ---------- */
+.cp-grupos{display:grid;grid-template-columns:5fr 7fr;gap:8px;margin:0 0 6px}
+.cp-grupos span{font-size:11px;letter-spacing:.16em;text-transform:uppercase;text-align:center;color:var(--texto-3);font-weight:600;padding:3px 0;border-bottom:2px solid var(--borde)}
+.cp-grupos span.activo{color:var(--texto);border-color:var(--dr-naranja)}
+.pasos.doce{grid-template-columns:repeat(12,minmax(0,1fr));margin:0 -4px 18px}
+.pasos.doce .pasos-pista{top:13px;left:calc(100% / 24);right:calc(100% / 24)}
+.pasos.doce .paso i{width:28px;height:28px;font-size:12px;border-width:2px}
+.pasos.doce .paso i svg{width:14px;height:14px}
+.pasos.doce .paso span{display:none}
+.pasos.doce .paso.actual i{box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 30%,transparent)}
+@media (min-width:720px){
+  .pasos.doce .paso i{width:36px;height:36px;font-size:14px}
+  .pasos.doce .pasos-pista{top:17px}
+  .pasos.doce .paso span{display:block;font-size:10.5px}
+}
+
+/* ---------- resumen: filtros comunes ---------- */
+.cp-filtros{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.cp-filtros .campo{margin:0}
+.cp-filtros label{font-size:12px}
+.cp-filtros select,.cp-filtros input{width:100%}
+.cp-filtros-pie{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;font-size:13px;color:var(--texto-3)}
+.cp-check{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;color:var(--texto-2);cursor:pointer;padding:0 4px}
+.cp-check input{width:18px;height:18px;accent-color:var(--dr-verde)}
+
+/* ---------- tablas dinámicas con hasta 5 niveles ---------- */
+.piv tr td.piv-etq.cp-n1,.piv tr.piv-ciclo td.piv-etq.cp-n1{padding-left:8px}
+.piv tr td.piv-etq.cp-n2,.piv tr.piv-ciclo td.piv-etq.cp-n2{padding-left:26px}
+.piv tr td.piv-etq.cp-n3,.piv tr.piv-ciclo td.piv-etq.cp-n3{padding-left:44px}
+.piv tr td.piv-etq.cp-n4,.piv tr.piv-ciclo td.piv-etq.cp-n4{padding-left:62px}
+.piv tr td.piv-etq.cp-n5,.piv tr.piv-ciclo td.piv-etq.cp-n5{padding-left:80px;font-size:12px}
+
+/* ---------- gráfico Intervalo T-%Firmeza ---------- */
+.cp-grafico{overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px}
+.cp-gf{display:block;font-family:var(--fuente)}
+.cp-gf-txt{fill:var(--texto-3);font-size:11.5px;font-variant-numeric:tabular-nums}
+.cp-gf-tit{fill:var(--texto-2);font-size:12.5px;font-weight:500}
+.cp-gf-val{fill:var(--texto);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.cp-gf-rej{stroke:var(--borde);stroke-width:1}
+.cp-gf-base{stroke:var(--texto-3);stroke-width:1;opacity:.6}
+.cp-gf-punto{stroke:var(--panel);stroke-width:2}
+.cp-gf-foco{fill:var(--texto);fill-opacity:.07;transition:opacity .12s}
+.cp-gf-zona{cursor:pointer}

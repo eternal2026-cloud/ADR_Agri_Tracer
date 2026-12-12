@@ -2,7 +2,7 @@
  * sync-sheets — Espejo de auditoría: Supabase → Google Sheets.
  * La invoca pg_cron (header x-sync-token, ver migración 0007) o un admin desde
  * Configuración → Google Sheets (JWT de su sesión). Sobrescribe solo sus
- * pestañas: Ciclos_BD, Resumen_Semanal, Personal_Reubicacion,
+ * pestañas: Ciclos_BD, ACP_BD (Arándano Campo-Planta, v19), Resumen_Semanal, Personal_Reubicacion,
  * Auditoria_Escaneos, 5S_BD, 5S_Observaciones, 5S_Resumen, PM_Revisiones,
  * PM_Hallazgos, PM_Resultados, SCI_BD, SCI_Resultados, UVA_Registros, UVA_Etapas, TOP_* (Estudio de
  * cosechador TOP: Evaluaciones, Tiempos, Estandares, REBA, Ergonomia, Encuesta, Propuestas) y Sync_Info;
@@ -63,6 +63,42 @@ const TRAMOS: [string, string][] = [
   ['t_traslado_ca', 'Traslado a C.A.'], ['t_espera_descarga', 'Espera Descarga/Armado'], ['t_descarga_ca', 'Descarga y Armado'],
   ['t_estadia_ca', 'Estadía en C.A.'], ['t_carga_camion', 'Carga al Camión'], ['t_espera_traslado_planta', 'Espera Traslado a Planta'],
   ['t_traslado_planta', 'Traslado a Planta'],
+];
+
+/** Arándano Campo-Planta (0082, v19): columnas en el orden de la hoja «BD » del Excel
+ *  «5.1. TIEMPOS DE CICLO - firmeza de baya»; los tramos como duración [m]:ss, igual que Ciclos_BD. */
+const colsCampoPlanta = (quien: (id: unknown) => string): Col[] => [
+  NU('semana', 'Semana', 0), TX('fecha', 'Fecha'), TX('fundo', 'Fundo'), TX('lote', 'Lote'),
+  TX('lider', 'Líder de grupo'), TX('presentacion', 'Presentación'), TX('variedad', 'Variedad'), TX('calibre', 'Calibre'),
+  TS('inicio_cosecha', 'Inicio cosecha'), TS('fin_cosecha', 'Fin cosecha'),
+  DU('t_cosecha', 'T. Cosecha (min:seg)'), DU('t_espera_jabero', 'T. Espera de jabero (min:seg)'),
+  TS('inicio_jabero', 'Inicio jabero'), TS('fin_jabero', 'Fin jabero'),
+  DU('t_jabero', 'T. Jabero (min:seg)'), DU('t_estadia_cs', 'T. Estadía de fruta en casa sombra (min:seg)'),
+  NU('num_jabas', 'N° de jabas'), TX('placa', 'Placa'),
+  TS('hora_llegada_moto', 'Hora llegada motocarga'), TS('inicio_carga_moto', 'Inicio carga a motocarga'), TS('fin_carga_moto', 'Fin carga a motocarga'),
+  DU('t_carga_moto', 'T. Carga a motocarga (min:seg)'), DU('t_estadia_moto_cs', 'T. Estadía de motocarga en CS (min:seg)'),
+  DU('t_espera_traslado', 'T. Espera para el traslado (min:seg)'),
+  TS('inicio_traslado_pdc', 'Inicio traslado motocarga a PDC'), TS('fin_traslado_pdc', 'Fin traslado motocarga a PDC'),
+  DU('t_traslado_pdc', 'T. Traslado a PDC (min:seg)'), DU('t_espera_descarga', 'T. Espera de descarga y armado (min:seg)'),
+  TS('inicio_descarga_armado', 'Inicio descarga y armado'), TS('fin_descarga_armado', 'Fin descarga y armado'),
+  DU('t_descarga_armado', 'T. Descarga y armado (min:seg)'), DU('t_espera_traslado_pesado', 'T. Espera para el traslado a pesado (min:seg)'),
+  TS('inicio_traslado_pesado', 'Inicio traslado a pesado'), TS('fin_traslado_pesado', 'Fin traslado a pesado'),
+  DU('t_traslado_pesado', 'T. Traslado a pesado (min:seg)'), DU('t_espera_pesado', 'T. Espera para pesado (min:seg)'),
+  TS('inicio_pesado', 'Inicio pesado'), TS('fin_pesado', 'Fin pesado'),
+  DU('t_pesado', 'T. Pesado (min:seg)'), DU('t_espera_traslado_gasif', 'T. Espera para traslado a gasificado (min:seg)'),
+  TS('inicio_traslado_gasif', 'Inicio traslado a gasificado'), TS('fin_traslado_gasif', 'Fin traslado a gasificado'),
+  DU('t_traslado_gasif', 'T. Traslado a gasificado (min:seg)'), DU('t_espera_gasificado', 'T. Espera para gasificado (min:seg)'),
+  TS('inicio_gasificado', 'Inicio gasificado'), TS('fin_gasificado', 'Fin gasificado'),
+  DU('t_gasificado', 'T. Gasificado (min:seg)'), DU('t_espera_traslado_antecamara', 'T. Espera para el traslado a antecámara (min:seg)'),
+  TS('inicio_traslado_antecamara', 'Inicio traslado a antecámara'), TS('fin_traslado_antecamara', 'Fin traslado a antecámara'),
+  DU('t_traslado_antecamara', 'T. Traslado a antecámara (min:seg)'), DU('t_estadia_antecamara', 'T. Estadía en antecámara (min:seg)'),
+  TS('inicio_traslado_tunel', 'Inicio traslado a túnel'), TS('fin_traslado_tunel', 'Fin traslado a túnel'),
+  DU('t_traslado_tunel', 'T. Traslado a túnel (min:seg)'), DU('t_espera_enfriamiento', 'T. Espera para el enfriamiento en túnel (min:seg)'),
+  TS('inicio_enfriamiento_tunel', 'Inicio enfriamiento en túnel'),
+  DU('t_ciclo_total', 'T. ciclo (min:seg)'), NU('t_ciclo_horas', 'T. ciclo (h)', 4),
+  NU('firmeza_pct', '% Firmeza de baya'), TX('observacion', 'Observación'), TX('diseno_cs', 'Diseño de casa sombra'),
+  TX('codigo', 'Código'), ['Estado', (f) => f.cerrado ? 'Cerrado' : 'En curso'],
+  ['Registrado por', (f) => quien(f.creado_por)], TS('creado_en', 'Creado'), TS('actualizado_en', 'Actualizado'),
 ];
 
 const tabla = (cols: Col[], filas: Fila[]) => [cols.map((c) => c[0]), ...filas.map((f) => cols.map((c) => c[1](f)))];
@@ -881,6 +917,10 @@ Deno.serve(async (req) => {
     let top: TopDatos | null = null;
     let topError = '';
     try { top = await leerTop(sb); } catch (e) { topError = (e as Error).message || String(e); }
+    // Arándano Campo-Planta (0082): mismo aislamiento (si la tabla aún no existe, el resto se escribe igual).
+    let cp: Fila[] | null = null;
+    let cpError = '';
+    try { cp = await leerTodo(sb, 'ciclos_cp', [['fecha', true], ['codigo', true]]); } catch (e) { cpError = (e as Error).message || String(e); }
 
     const colsCiclos: Col[] = [
       TX('fecha', 'Fecha'), NU('semana', 'Semana', 0), TX('codigo', 'Código'), TX('fundo', 'Fundo'), TX('lote', 'Lote'),
@@ -923,8 +963,10 @@ Deno.serve(async (req) => {
     const estadoS5 = s5 ? (s5.fotosError ? 'OK · fotos sin miniatura: ' + s5.fotosError : 'OK') : 'No sincronizada: ' + s5Error;
     const estadoMP = mp ? (mp.fotosError ? 'OK · fotos sin miniatura: ' + mp.fotosError : 'OK') : 'No sincronizada: ' + mpError;
     const estadoSCI = sci ? 'OK' : 'No sincronizada: ' + sciError;
+    const colsCP = colsCampoPlanta(quien);
     const pestanas: Pestana[] = [
       { titulo: 'Ciclos_BD', valores: tabla(colsCiclos, ciclos), duraciones: columnasDuracion(colsCiclos) },
+      ...(cp ? [{ titulo: 'ACP_BD', valores: tabla(colsCP, cp), duraciones: columnasDuracion(colsCP) }] : []),
       { titulo: 'Resumen_Semanal', valores: tabla(colsResumen, resumen), duraciones: columnasDuracion(colsResumen) },
       { titulo: 'Personal_Reubicacion', valores: tabla(colsPersonal, personal) },
       { titulo: 'Auditoria_Escaneos', valores: tabla(colsEscaneos, escaneos) },
@@ -938,6 +980,8 @@ Deno.serve(async (req) => {
         ['Última sincronización (hora Lima)', fechaHora(ahora)],
         ['Origen', origen],
         ['Ciclos', ciclos.length], ['Filas de resumen', resumen.length],
+        ['Arándano Campo-Planta · ciclos (ACP_BD)', cp ? cp.length : ''],
+        ['Arándano Campo-Planta · estado', cp ? 'OK' : 'No sincronizada: ' + cpError],
         ['Personal', personal.length], ['Escaneos', escaneos.length],
         ['Umbral de tiempo de ciclo (min)', txt(parametros.UMBRAL_TIEMPO_CICLO_MIN)],
         ['Auditoría 5S · filas BD', s5 ? s5.bd.length : ''],
@@ -964,7 +1008,7 @@ Deno.serve(async (req) => {
     const tituloHoja = await escribirHoja(token, saEmail, hojaId, pestanas);
 
     const filas = {
-      ciclos: ciclos.length, resumen: resumen.length, personal: personal.length, escaneos: escaneos.length,
+      ciclos: ciclos.length, ciclos_cp: cp ? cp.length : 0, resumen: resumen.length, personal: personal.length, escaneos: escaneos.length,
       s5_bd: s5 ? s5.bd.length : 0, s5_observaciones: s5 ? s5.obs.length : 0,
       mp_revisiones: mp ? mp.revs.length : 0, mp_hallazgos: mp ? mp.hallazgos.length : 0,
       sci_encuestas: sci ? sci.resultados.length : 0, sci_bd: sci ? sci.bd.length : 0,
@@ -973,7 +1017,8 @@ Deno.serve(async (req) => {
     };
     await fijarParametro(sb, 'ULTIMA_SYNC_SHEETS', ahora);
     const parciales = [s5 ? '' : `Auditoría 5S: ${s5Error}`, mp ? '' : `Plan de mantenimiento: ${mpError}`,
-      sci ? '' : `Cliente interno: ${sciError}`, uva ? '' : `Uva: ${uvaError}`, top ? '' : `Estudio TOP: ${topError}`].filter(Boolean);
+      sci ? '' : `Cliente interno: ${sciError}`, uva ? '' : `Uva: ${uvaError}`, top ? '' : `Estudio TOP: ${topError}`,
+      cp ? '' : `Arándano Campo-Planta: ${cpError}`].filter(Boolean);
     await fijarParametro(sb, 'ULTIMO_ERROR_SYNC_SHEETS', parciales.length ? `${fechaHora(ahora)} · ${parciales.join(' · ')}` : '');
     await sb.from('bitacora').insert({ usuario_id: usuarioId, modulo: 'SHEETS', accion: 'Sincronización OK', detalle: `${origen} · ${JSON.stringify(filas)}` });
     return responder({ ok: true, hoja: tituloHoja, filas, origen, s5: estadoS5, mp: estadoMP, sci: estadoSCI, duracion_ms: Date.now() - inicio });

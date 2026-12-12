@@ -76,6 +76,9 @@ AT.ACCESOS = [
     { id: 'campo.arandano', t: 'Toma de tiempos · Arándano', horario: ['07:00', '18:00'], funciones: [
       { id: 'campo.arandano.captura', t: 'Captura de tiempos', registra: true },
       { id: 'campo.arandano.resumen', t: 'Resumen de tiempos' }] },
+    { id: 'campo.arandano_cp', t: 'Toma de tiempos · Arándano Campo-Planta', horario: ['06:00', '20:00'], funciones: [
+      { id: 'campo.arandano_cp.captura', t: 'Captura de tiempos campo-planta', registra: true },
+      { id: 'campo.arandano_cp.resumen', t: 'Resumen campo-planta y firmeza' }] },
     { id: 'campo.uva', t: 'Toma de tiempos · Uva', horario: ['06:00', '18:00'], funciones: [
       { id: 'campo.uva.registrar', t: 'Tiempo de ciclo Uva (como la APK)', registra: true }] },
     { id: 'campo.top', t: 'Estudio de cosechador TOP', funciones: [

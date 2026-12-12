@@ -113,7 +113,7 @@ var TODOS = ['admin', 'captura', 'visor'];
 var GRUPOS = [
   { id: 'campo', titulo: 'Ingeniería · Campo', sub: 'Tiempos en campo, estudio del personal TOP y de podadores', modulos: [
     { href: '#campo', color: '#0097CE', nombre: 'Toma de tiempos campo', icono: ICO.cronometro,
-      sub: 'Arándano (tiempos de ciclo de cosecha) · Uva (tiempo de ciclo, igual que la APK)', roles: TODOS, acceso: ['campo.arandano', 'campo.uva'] },
+      sub: 'Arándano (tiempos de ciclo de cosecha) · Arándano Campo-Planta (cosecha hasta el túnel y % firmeza) · Uva (tiempo de ciclo, igual que la APK)', roles: TODOS, acceso: ['campo.arandano', 'campo.arandano_cp', 'campo.uva'] },
     { href: 'campo/estudio-top/', color: '#76B729', nombre: 'Estudio de cosechador TOP', icono: ICO.estrella,
       sub: 'Tiempos por actividad, estándares, REBA y ergonomía para actualizar el estándar de cosecha', roles: TODOS, acceso: 'campo.top' },
     { href: 'campo/estudio-poda/', color: '#A27BD6', nombre: 'Estudio de podador', icono: ICO.tijera,
@@ -145,6 +145,11 @@ var CAMPO = [
     accesos: [
       { href: 'ciclos/#captura', t: 'Captura de tiempos', clase: 'verde', roles: ['admin', 'captura'], acceso: 'campo.arandano.captura' },
       { href: 'ciclos/#resumen', t: 'Resumen de tiempos', clase: 'azul', roles: TODOS, acceso: 'campo.arandano.resumen' }
+    ] },
+  { id: 'arandano_cp', icono: 'arandano', nombre: 'Arándano Campo-Planta', color: '#0097CE', sub: 'Ciclo completo de la cosecha hasta el túnel de enfriamiento (12 etapas) y % de firmeza de baya por lote.',
+    accesos: [
+      { href: 'campo/arandano-planta/#captura', t: 'Captura de tiempos', clase: 'verde', roles: ['admin', 'captura'], acceso: 'campo.arandano_cp.captura' },
+      { href: 'campo/arandano-planta/#resumen', t: 'Resumen y firmeza', clase: 'azul', roles: TODOS, acceso: 'campo.arandano_cp.resumen' }
     ] },
   { id: 'uva', nombre: 'Uva', color: '#7A3E8E', sub: 'Tiempo de ciclo por pallet (8 etapas, igual que la APK). Funciona sin señal y se suma con la APK.',
     accesos: [{ href: 'campo/uva/', t: 'Tiempo de ciclo Uva', clase: 'verde', roles: TODOS, acceso: 'campo.uva' }] }
@@ -267,7 +272,7 @@ function pintarModulos() {
       '<div class="modulos">' + CAMPO.map(function (c) {
         var accesos = c.accesos.filter(puede);
         if (!accesos.length) return '';
-        return '<section class="cultivo-tarjeta" style="--c:' + c.color + '"><div class="cultivo-tarjeta-cab">' + DR.iconoCultivo(c.id, c.color, 48) +
+        return '<section class="cultivo-tarjeta" style="--c:' + c.color + '"><div class="cultivo-tarjeta-cab">' + DR.iconoCultivo(c.icono || c.id, c.color, 48) +
           '<div><b>' + DR.esc(c.nombre) + '</b><span>' + DR.esc(c.sub) + '</span></div></div>' +
           '<div class="acceso-par">' + accesos.map(function (a) {
             var h = horarioCerrado(a);

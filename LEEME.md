@@ -312,6 +312,56 @@ y «FORMATO REBA Y CHECKLIST ERGONOMÍA - COSECHA ARÁNDANO.xlsx».
   Para cambiar el catálogo de actividades o de ítems se edita `top_actividades` /
   `top_estandar_items` (desactivar con `activo = false`, no borrar).
 
+## Estudio de podador (módulo `campo/estudio-poda/`, migración 0081)
+
+Ingeniería · Campo. Mismo método que Estudio TOP aplicado al podador de arándano, con datos
+aparte (tablas `poda_*`, nada se mezcla con `top_*`). Fuentes: «Evaluación Podadores.xlsx»
+(hojas SEGUIMIENTO y ENCUESTA) y «Bimanual Poda Arándano.xlsx» (hoja «PODA - ARÁNDANO» y
+«Lista Pasos App»). El frontend es una copia de `campo/estudio-top/` que conserva los nombres
+internos (`TOP`, `EVAL`, `TIEMPOS`, `REBA`, `ENC`, `RES`, `REPORTE`) para que un arreglo de un
+módulo pase al otro con un diff pequeño; el almacenamiento local usa el prefijo `integra.poda.`.
+Las imágenes REBA y `top.css` se toman de `../estudio-top/`; lo propio va en `css/poda.css`.
+
+- **Accesos**: `campo.poda` con `campo.poda.evaluar` (registra) y `campo.poda.resumen`. No es
+  `campo.top.poda` porque el acceso por prefijo lo mostraría dentro de TOP.
+- **Evaluar** (`campo.poda.evaluar`, rol Captura): una evaluación por podador y día (código
+  `PODA-0001`…, índice `poda_evaluaciones_podador_dia`):
+  - *Podador*: de `poda_podadores`, cargado en **Evaluar › Podadores** con la plantilla Excel
+    (DNI · NOMBRES Y APELLIDOS · FUNDO · SUPERVISOR).
+  - *Lote* (opcional): chips del mapa (`ciclos/data/lotes_arandano.geojson`) o escrito a mano.
+  - *Herramienta*: 1 o 2 entre Tijera, Tijerón ASR M, Tijerón ASR L y Tijerón Barnel L
+    (`herramientas text[]`; el servidor rechaza 0 o 3).
+  - *Más datos*: fecha, SUPERVISOR, n.° de campañas (`campana`), rendimiento AR / MR / BR y
+    observaciones.
+  Pestañas de la ficha (no hay Estándares, Ergonomía ni Propuesta):
+  - *Tiempos*: igual que TOP (jornada fija, etapas secuenciales, «Tiempo muerto» = actividad 20,
+    etapas nuevas desde el id 100, sustento opcional). Productivas: 1 poda con tijera y 2 poda
+    con tijerón, con un botón por cada herramienta elegida al inicio del registro (p. ej. «Poda con
+    Tijerón ASR L»); la herramienta exacta queda en `poda_tiempos.herramienta` y el Resumen y el
+    Excel separan el tiempo por herramienta. Sin jornada iniciada, la primera etapa la inicia. Mientras el
+    estudio está en evaluación, quien registra (o un admin) puede editar las etapas.
+  - *Bimanual*: diagrama bimanual cronometrado en milisegundos (`js/bimanual.js`): pasos en
+    `poda_bim_pasos` (tipo O/T/D/S por mano, herramienta TIJERA/TIJERON/GENERAL, frecuencia
+    CICLO/OCASIONAL), muestras en `poda_bim_muestras` (uuid generado en el celular: reintentar la
+    subida no duplica; `descartada` en vez de borrar) y tiempos en `poda_bim_tiempos` (copia del
+    tipo y la descripción al medir). En «Pasos» la herramienta va como título de grupo, solo
+    cuando cambia, y cada grupo se numera desde 1. Se sube por `rpc_poda_guardar_muestra`, una llamada por
+    muestra; sin señal queda en cola en el celular. Ninguna muestra se marca incompleta aunque
+    falten o se salten pasos (los pasos cambian mientras se mapean); el ciclo promedio es Σ T̄ de
+    los pasos de ciclo. «Corregir tiempos» (en Tomar y en Resumen) cambia, quita o agrega tiempos
+    de la muestra en curso o de una ya guardada, y la vuelve a subir.
+  - *REBA*: idéntico a TOP; el trigger usa `fn_top_reba_calcular` (compartida). Hasta 6 por día.
+  - *Encuesta*: «ENCUESTA – SEGUIMIENTO AL PODADOR», 11 preguntas (experiencia, método,
+    herramientas, tiempo perdido con el top 3 en orden, aprendizaje, trucos y mejoras). La
+    herramienta se precarga desde la evaluación.
+  - *Datos*: anular o borrar definitivamente (`rpc_poda_borrar_evaluacion`, pide el código).
+- **Resumen** (`campo.poda.resumen`): tiempo por actividad, distribución de la jornada, REBA por
+  podador, bimanual por herramienta (por muestra y general, con la tabla RESUMEN O/T/D/S) y
+  encuesta. Filtros: fechas, fundo, semana, supervisor, podador, herramienta y rendimiento.
+  Exporta Excel auditable, informe PDF y los Excel del bimanual (por muestra y general).
+- Escritura solo por `rpc_poda_*` (security definer); solo quien creó la evaluación (o un admin)
+  la edita. Fotos REBA en el bucket privado `estudio-poda`.
+
 ## Auditoría 5S (módulo `auditoria5s/`, migraciones 0012, 0013, 0014 y 0026)
 
 Réplica del proceso de los Excel «TERCERA AUDITORIA 5S - <ÁREA>» (hojas CHECK LIST,

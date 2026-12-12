@@ -81,7 +81,10 @@ AT.ACCESOS = [
     { id: 'campo.top', t: 'Estudio de cosechador TOP', funciones: [
       { id: 'campo.top.evaluar', t: 'Evaluar (tiempos, estándares, REBA)', registra: true },
       { id: 'campo.top.resumen', t: 'Resumen e informe' },
-      { id: 'campo.top.propuesta', t: 'Propuesta de estándar' }] }] },
+      { id: 'campo.top.propuesta', t: 'Propuesta de estándar' }] },
+    { id: 'campo.poda', t: 'Estudio de podador', funciones: [
+      { id: 'campo.poda.evaluar', t: 'Evaluar (tiempos, bimanual, REBA, encuesta)', registra: true },
+      { id: 'campo.poda.resumen', t: 'Resumen e informe' }] }] },
   { id: 'planta', t: 'Ingeniería · Planta', modulos: [
     { id: 'planta.reubicacion', t: 'Reubicación de personal', sinHorario: true, funciones: [
       { id: 'planta.reubicacion', t: 'Reubicación de personal' }] },

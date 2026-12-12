@@ -94,7 +94,8 @@ var ICO = {
   auditoria: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.5 11l2 2 4-4M8.5 17h7"/></svg>',
   mantenimiento: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5a4 4 0 0 0-5.2 5.2L4 17l3 3 5.3-5.3a4 4 0 0 0 5.2-5.2l-2.3 2.3-2.2-.8-.8-2.2z"/><path d="m16 17 1.5 1.5L21 15"/></svg>',
   cliente: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 20 9.3l-3 9.2H7L4 9.3z"/><path d="M9 12.5c.8 1.2 1.8 1.8 3 1.8s2.2-.6 3-1.8"/><circle cx="9.6" cy="9.8" r=".6" fill="currentColor"/><circle cx="14.4" cy="9.8" r=".6" fill="currentColor"/></svg>',
-  estrella: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3.5 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>'
+  estrella: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3.5 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>',
+  tijera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.6 8.6 20 18M8.6 15.4 20 6"/></svg>'
 };
 
 /**
@@ -110,11 +111,13 @@ var ICO = {
  */
 var TODOS = ['admin', 'captura', 'visor'];
 var GRUPOS = [
-  { id: 'campo', titulo: 'Ingeniería · Campo', sub: 'Tiempos en campo y estudio del personal TOP', modulos: [
+  { id: 'campo', titulo: 'Ingeniería · Campo', sub: 'Tiempos en campo, estudio del personal TOP y de podadores', modulos: [
     { href: '#campo', color: '#0097CE', nombre: 'Toma de tiempos campo', icono: ICO.cronometro,
       sub: 'Arándano (tiempos de ciclo de cosecha) · Uva (tiempo de ciclo, igual que la APK)', roles: TODOS, acceso: ['campo.arandano', 'campo.uva'] },
     { href: 'campo/estudio-top/', color: '#76B729', nombre: 'Estudio de cosechador TOP', icono: ICO.estrella,
-      sub: 'Tiempos por actividad, estándares, REBA y ergonomía para actualizar el estándar de cosecha', roles: TODOS, acceso: 'campo.top' }
+      sub: 'Tiempos por actividad, estándares, REBA y ergonomía para actualizar el estándar de cosecha', roles: TODOS, acceso: 'campo.top' },
+    { href: 'campo/estudio-poda/', color: '#A27BD6', nombre: 'Estudio de podador', icono: ICO.tijera,
+      sub: 'Tiempos por actividad, diagrama bimanual con milisegundos, REBA y encuesta al podador de arándano', roles: TODOS, acceso: 'campo.poda' }
   ] },
   { id: 'planta', titulo: 'Ingeniería · Planta', sub: 'Operación en planta', modulos: [
     { href: 'reubicacion/', color: '#EF7C3B', nombre: 'Reubicación de personal', icono: ICO.personas,

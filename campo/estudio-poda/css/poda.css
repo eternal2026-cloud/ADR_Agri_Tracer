@@ -1,0 +1,132 @@
+/* ============================================================================
+ * poda.css — LO PROPIO DEL ESTUDIO DE PODADOR (el resto viene de ../estudio-top/css/top.css)
+ * Pestaña Bimanual (bimanual.js), su resumen (bim-resumen.js) y la ficha con 4 pestañas.
+ * ==========================================================================*/
+.segmentos.top-tabs{grid-template-columns:repeat(5,minmax(0,1fr))}
+
+/* ---------- Bimanual: segmentos Tomar | Pasos | Resumen */
+.bim{touch-action:manipulation}
+.bim-segs{margin:0 0 14px}
+.bim-segs .opcion{flex:1 1 0;text-align:center}
+
+/* ---------- cabecera de la toma */
+.bim-herrs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.bim-herr{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;border:1px solid var(--borde);background:var(--panel-2);color:var(--texto-2);font:500 14px var(--fuente);cursor:pointer;text-align:left}
+.bim-herr svg,.bim-herr-uno svg{width:26px;height:26px;flex:0 0 26px}
+.bim-herr.activo{border-color:var(--dr-verde);background:rgba(118,183,41,.14);color:var(--texto);box-shadow:inset 0 0 0 1px var(--dr-verde)}
+.bim-herr-uno{display:flex;align-items:center;gap:10px;margin-bottom:10px;color:var(--texto)}
+.bim-toma{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.bim-toma b{display:block;font-size:19px;font-weight:600}
+.bim-toma small{display:block;font-size:12.5px;color:var(--texto-3);margin-top:2px}
+.bim-fila{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bim-etq{font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--texto-3)}
+.bim-manos .opcion{padding:8px 16px}
+
+/* ---------- confirmación dentro de la página */
+.bim-confirma{margin-top:12px;padding:12px 14px;border-radius:12px;border:1px solid var(--dr-naranja);background:#23170E;color:#F3DCCB}
+.bim-confirma b{display:block;font-size:15px}
+.bim-confirma p{margin:4px 0 0;font-size:13.5px;line-height:1.45}
+.bim-confirma .acciones{margin-top:10px}
+
+/* ---------- símbolos ○ → D ▽ */
+.bim-sim{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;flex:0 0 22px;margin-right:6px;border-radius:50%;border:1.5px solid var(--c);color:var(--c);font:700 13px/1 var(--fuente);vertical-align:middle;background:rgba(0,0,0,.12)}
+.bim-sim.grande{width:38px;height:38px;flex-basis:38px;font-size:21px;margin:4px 0}
+
+/* ---------- tarjeta del paso actual y cronómetro */
+.bim-actual{border-left:4px solid var(--dr-verde)}
+.bim-actual.corriendo{border-left-color:#E5484D;box-shadow:0 0 0 1px rgba(229,72,77,.35),var(--sombra)}
+.bim-actual-cab{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.bim-n{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--texto-3);font-weight:600}
+.bim-manos-desc{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bim-mano{padding:10px;border-radius:12px;background:var(--panel-2);border:1px solid var(--borde)}
+.bim-mano small{display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--texto-3)}
+.bim-mano p{margin:2px 0 0;font-size:14px;line-height:1.35;color:var(--texto)}
+.bim-mano.apagada{opacity:.4}
+.bim-crono{margin:12px 0 2px;text-align:center;font-size:62px;font-weight:600;letter-spacing:-.02em;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--texto)}
+.bim-actual.corriendo .bim-crono{color:#FF6B6F}
+.bim-ultimo{text-align:center;font-size:13px;color:var(--texto-3)}
+
+/* ---------- lista de pasos y fuera de ciclo */
+.bim-lista{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.bim-paso{display:grid;grid-template-columns:30px 1fr auto;gap:8px;align-items:center;width:100%;padding:8px 10px;border-radius:12px;border:1px solid var(--borde);background:var(--panel-2);color:var(--texto);font:400 13px/1.3 var(--fuente);text-align:left;cursor:pointer}
+.bim-paso.actual{border-color:var(--dr-verde);box-shadow:inset 0 0 0 1px var(--dr-verde)}
+.bim-paso.corriendo{border-color:#E5484D;box-shadow:inset 0 0 0 1px #E5484D}
+.bim-paso-n{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:#3A3029;color:var(--texto);font-weight:600;font-size:13px}
+.bim-paso-txt{display:flex;flex-direction:column;gap:3px;min-width:0}
+.bim-paso-txt > span{display:flex;align-items:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bim-paso-txt .bim-sim{width:18px;height:18px;flex-basis:18px;font-size:11px}
+.bim-paso-dato{text-align:right;white-space:nowrap}
+.bim-paso-dato b{display:block;font-size:13px;font-variant-numeric:tabular-nums}
+.bim-paso-dato small{font-size:11.5px;color:var(--texto-3)}
+.bim-ocas{display:flex;flex-wrap:wrap;gap:8px}
+.bim-oca{display:inline-flex;align-items:center;gap:2px;max-width:100%;padding:8px 12px;border-radius:999px;border:1px dashed #6B5D51;background:#1A1411;color:var(--texto-2);font:500 13px var(--fuente);cursor:pointer}
+.bim-oca span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:190px;margin-left:2px}
+.bim-oca b{margin-left:6px;font-size:11.5px;color:var(--dr-naranja)}
+.bim-oca .bim-sim{width:18px;height:18px;flex-basis:18px;font-size:11px;margin-right:2px}
+.bim-oca.actual{border-style:solid;border-color:var(--dr-naranja);color:var(--texto)}
+.bim-oca.corriendo{border-style:solid;border-color:#E5484D}
+
+.bim-opc{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:4px 2px 6px}
+.bim-ayuda{margin:0 2px 10px}
+.bim-pend{margin-bottom:12px}
+.bim-espacio{height:96px}
+
+/* ---------- barra fija: [↶ Deshacer] [INICIO/FIN] [Saltar ›] (mismo lugar siempre) */
+.bim-barra{position:fixed;left:0;right:0;bottom:calc(var(--alto-nav) + var(--seguro-inf));z-index:25;display:grid;grid-template-columns:1fr 2fr 1fr;gap:10px;padding:10px 16px;background:rgba(18,14,11,.97);border-top:1px solid var(--borde);box-shadow:0 -14px 30px rgba(0,0,0,.45);touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.bim-barra .btn{padding:12px 6px;font-size:14px}
+.bim-main{min-height:66px;border:0;border-radius:15px;font:700 22px var(--fuente);letter-spacing:.12em;color:#fff;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+.bim-main.bim-ini{background:linear-gradient(135deg,#8FD046,#62A01E);box-shadow:0 8px 20px -10px rgba(118,183,41,.8)}
+.bim-main.bim-fin{background:linear-gradient(135deg,#F2595E,#C42F34);box-shadow:0 8px 20px -10px rgba(229,72,77,.8)}
+.bim-main:active{transform:scale(.98)}
+@media (min-width:900px){.bim-barra{left:50%;right:auto;width:880px;transform:translateX(-50%);border-radius:16px 16px 0 0;border:1px solid var(--borde);border-bottom:0}}
+
+/* ---------- Pasos (catálogo) */
+.bim-peds{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.bim-ped{display:grid;grid-template-columns:30px 1fr auto;gap:10px;align-items:center;padding:10px;border-radius:12px;border:1px solid var(--borde);background:var(--panel-2)}
+.bim-ped.quitado{opacity:.6}
+.bim-ped-txt{display:flex;flex-direction:column;gap:4px;font-size:13.5px;line-height:1.35;min-width:0}
+.bim-ped-txt > div{display:flex;align-items:flex-start}
+.bim-ped-txt small{color:var(--texto-3);font-size:12px}
+.bim-ped-acc{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.bim-tipos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.bim-tipo{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;border-radius:12px;border:1px solid var(--borde);background:var(--panel-2);color:var(--texto-2);font:500 12px var(--fuente);cursor:pointer}
+.bim-tipo .bim-sim{margin:0;border-color:var(--c);color:var(--c)}
+.bim-tipo.activo{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c);color:var(--texto);background:rgba(255,255,255,.04)}
+
+/* ---------- Resumen */
+.bim-res .opciones{margin-bottom:10px}
+.bim-tabla{margin-top:10px}
+.bim-tabla td small{display:block;font-size:11px;color:var(--texto-3);white-space:nowrap}
+.bim-tabla td.bim-desc{white-space:normal;min-width:170px;max-width:280px;line-height:1.35}
+.bim-tabla td.bim-c{text-align:center}
+.bim-tabla td.bim-c .bim-sim{margin:0}
+.bim-tabla tr.bim-sep td{background:rgba(239,124,59,.1);color:var(--texto-3);font-size:11px;letter-spacing:.1em;text-transform:uppercase}
+.bim-muestras{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.bim-muestra{display:flex;align-items:center;gap:8px}
+.bim-muestra-btn{flex:1;display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:9px 12px;border-radius:12px;border:1px solid var(--borde);background:var(--panel-2);color:var(--texto);font:400 13px var(--fuente);text-align:left;cursor:pointer}
+.bim-muestra-btn small{grid-column:1;color:var(--texto-3);font-size:12px}
+.bim-muestra-btn span{grid-column:2;grid-row:1 / span 2;align-self:center;font-variant-numeric:tabular-nums;color:var(--texto-2)}
+.bim-muestra.descartada .bim-muestra-btn{opacity:.55;text-decoration:line-through}
+
+/* ---------- modo claro */
+:root[data-tema="claro"] .bim-barra{background:rgba(255,255,255,.97)}
+:root[data-tema="claro"] .bim-confirma{background:#FDEEE3;color:#5A2E12}
+:root[data-tema="claro"] .bim-oca{background:#FFFFFF;border-color:#B8A999}
+:root[data-tema="claro"] .bim-paso-n{background:#EDE6DD}
+:root[data-tema="claro"] .bim-sim{background:#FFFFFF}
+:root[data-tema="claro"] .bim-actual.corriendo .bim-crono{color:#C42F34}
+@media (max-width:420px){.bim-crono{font-size:52px}.bim-main{font-size:19px}}
+
+/* Corregir tiempos (hoja) */
+.bim-corr { display: grid; gap: 8px; margin: 12px 0; }
+.bim-corr-fila { display: grid; grid-template-columns: 1fr 96px auto; gap: 8px; align-items: center; }
+.bim-corr-fila.quitado .bim-corr-txt { opacity: .45; text-decoration: line-through; }
+.bim-corr-txt small { display: block; opacity: .7; font-size: 12px; line-height: 1.3; }
+.bim-corr-fila input, .bim-corr-add input, .bim-corr-add select { width: 100%; min-height: 40px; touch-action: manipulation; }
+.bim-corr-add { display: grid; grid-template-columns: 1fr 90px 80px auto; gap: 8px; align-items: center; margin-bottom: 12px; }
+@media (max-width: 420px) { .bim-corr-add { grid-template-columns: 1fr 1fr; } .bim-corr-add select:first-child { grid-column: 1 / -1; } }
+
+/* Pasos agrupados por herramienta (el título sale solo cuando cambia) */
+.bim-grupo { display: flex; align-items: center; gap: 8px; margin: 14px 0 6px; font-size: 14px; color: var(--verde, #76B729); }
+.bim-grupo:first-child { margin-top: 4px; }
+.bim-grupo svg { width: 20px; height: 20px; }

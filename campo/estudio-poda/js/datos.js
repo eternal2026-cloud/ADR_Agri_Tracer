@@ -233,7 +233,8 @@ TOP.cargarCatalogos = function () {
   TOP._cat = Promise.all([
     sb.from('poda_actividades').select('*').order('orden').order('id'),
     sb.from('poda_bim_pasos').select('*').order('orden').order('id'),
-    sb.from('listas_maestras').select('tipo,valor').eq('tipo', 'fundo').eq('activo', true).order('orden').order('valor')
+    sb.from('listas_maestras').select('tipo,valor').eq('tipo', 'fundo').eq('activo', true).order('orden').order('valor'),
+    sb.from('poda_bim_acciones').select('*').order('mano').order('id')
   ]).then(function (r) {
     r.forEach(function (x) { if (x.error) throw new Error(x.error.message); });
     TOP.todas = r[0].data;
@@ -241,6 +242,7 @@ TOP.cargarCatalogos = function () {
     TOP.ponerPasos(r[1].data);
     TOP.escribir('cache.pasos', r[1].data);   // para abrir el bimanual sin señal
     TOP.listas.fundo = r[2].data.map(function (x) { return x.valor; });
+    TOP.acciones = r[3].data || [];
   }).catch(function (e) {
     TOP._cat = null;
     throw e;
@@ -252,6 +254,10 @@ TOP.ponerPasos = function (l) {
   TOP.pasos = TOP.pasosTodos.filter(function (p) { return p.activo; });
 };
 TOP.paso = function (id) { return TOP.pasosTodos.filter(function (p) { return p.id === Number(id); })[0] || null; };
+/** Catálogo del bimanual por mano (0083): { id, mano 'I'|'D', descripcion, tipo, contexto, activo }. */
+TOP.acciones = [];
+TOP.accion = function (id) { return TOP.acciones.filter(function (a) { return a.id === Number(id); })[0] || null; };
+TOP.ponerAccion = function (a) { TOP.acciones = TOP.acciones.filter(function (x) { return x.id !== a.id; }).concat([a]); };
 
 /** Lotes del mapa de Tiempos de ciclo (ciclos/data/lotes_arandano.geojson): { fundo: [{ lote, ha, variedades }] }. */
 TOP.cargarLotes = function () {
@@ -305,7 +311,7 @@ TOP.porEvaluaciones = function (tabla, ids) {
   var tandas = [];
   for (var i = 0; i < ids.length; i += 120) tandas.push(ids.slice(i, i + 120));
   var PAG = 1000;
-  var orden = { poda_encuestas: ['evaluacion_id'], poda_bim_muestras: ['id'], poda_bim_tiempos: ['muestra_id', 'paso_id', 'mano'] }[tabla] || ['id'];
+  var orden = { poda_encuestas: ['evaluacion_id'], poda_bim_muestras: ['id'], poda_bim_tiempos: ['muestra_id', 'id'] }[tabla] || ['id'];
   var tanda = function (t) {
     var filas = [];
     var pagina = function (desde) {
@@ -394,6 +400,11 @@ TOP.analizar = function (D) {
     var sumas = Object.keys(porEval).map(function (k) { return porEval[k]; });
     est.acum = TOP.prom(sumas);
     est.nJornadas = sumas.length;
+    // Poda: # de macetas (0083) y segundos por maceta de las tomas que lo tienen.
+    var conMac = muestras.filter(function (t) { return t.macetas !== null && t.macetas !== undefined && t.macetas > 0; });
+    est.nMac = conMac.length;
+    est.macetas = conMac.reduce(function (s, t) { return s + t.macetas; }, 0);
+    est.segMaceta = est.macetas ? conMac.reduce(function (s, t) { return s + t.duracion_seg; }, 0) / est.macetas : null;
     return est;
   });
 

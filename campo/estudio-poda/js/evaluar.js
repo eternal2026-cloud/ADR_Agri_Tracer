@@ -102,14 +102,15 @@ EVAL.abrir = function (id, cont) {
     sb.from('poda_reba').select('*').eq('evaluacion_id', id),
     sb.from('poda_encuestas').select('*').eq('evaluacion_id', id).maybeSingle(),
     sb.from('poda_bim_muestras').select('*').eq('evaluacion_id', id).order('sesion').order('numero'),
-    sb.from('poda_bim_tiempos').select('*').eq('evaluacion_id', id)
+    sb.from('poda_bim_tiempos').select('*').eq('evaluacion_id', id).order('id'),
+    sb.from('poda_bim_lista').select('*').eq('evaluacion_id', id).order('orden')
   ]).then(function (r) {
     r.forEach(function (x) { if (x.error) throw new Error(x.error.message); });
     if (!r[0].data) throw new Error('No se encontró la evaluación (o no tienes acceso).');
     if (location.hash !== '#evaluar/' + id) return;   // ya se fue a otra pantalla
     EVAL.ev = r[0].data;
     EVAL.edita = TOP.puedeEditar(EVAL.ev);
-    EVAL.d = { tiempos: r[1].data, reba: r[2].data, enc: r[3].data, bimMuestras: r[4].data || [], bimTiempos: r[5].data || [] };
+    EVAL.d = { tiempos: r[1].data, reba: r[2].data, enc: r[3].data, bimMuestras: r[4].data || [], bimTiempos: r[5].data || [], bimLista: r[6].data || [] };
     var m = EVAL.reanudar();
     EVAL.pintarFicha(cont);
     if (m && m.reba && EVAL.tab === 'reba') EVAL.reabrirReba(m.reba);
@@ -395,7 +396,7 @@ EVAL.pasoLugar = function () {
 EVAL.pasoHerramientas = function () {
   var st = EVAL.f, cont = DR.$('#pasoHerr'), dis = st.edita ? '' : ' disabled';
   cont.innerHTML = EVAL.cabPaso(3, '¿Con qué herramienta poda?', st.herramientas.length ? DR.esc(TOP.herrLista(st.herramientas)) : '', !!st.herramientas.length) +
-    '<div class="ayuda-campo" style="margin-bottom:10px">Elige 1 o 2. En Tiempos y en el Bimanual solo se ven las etapas y los pasos de lo elegido.</div>' +
+    '<div class="ayuda-campo" style="margin-bottom:10px">Elige 1 o 2. Si en el día cambia de tijerón, se cambia en Tiempos › «Cambiar tijerón».</div>' +
     '<div class="top-mats">' + TOP.HERRAMIENTAS.map(function (x) {
       return '<button type="button" class="top-mat' + (st.herramientas.indexOf(x.k) > -1 ? ' activo' : '') + '" data-herr="' + x.k + '"' + dis + '>' + TOP.icoHerr(x.k) +
         '<b>' + DR.esc(x.t) + '</b><small>' + x.n + ' · ' + (x.fam === 'TIJERA' ? 'Tijera' : 'Tijerón') + '</small></button>';
@@ -468,7 +469,7 @@ EVAL.borrar = function (e, btn) {
   btn.classList.add('cargando');
   AT.rpc('rpc_poda_borrar_evaluacion', { p_id: e.id }).then(function (fotos) {
     // Borradores locales: encuesta, REBA, relojes y cola de Tiempos, jornada y bimanual (en curso y en cola).
-    ['enc.', 'reba.', 'reloj.', 'pend.', 'jornada.', 'bim.', 'pend.bim.'].forEach(function (k) { TOP.escribir(k + e.id, null); });
+    ['enc.', 'reba.', 'reloj.', 'pend.', 'jornada.', 'bim.', 'pend.bim.', 'bimlista.'].forEach(function (k) { TOP.escribir(k + e.id, null); });
     if (fotos && fotos.length) sb.storage.from(FOTOS.BUCKET).remove(fotos).catch(function () { /* quedan huérfanas, sin efecto */ });
     DR.toast('Evaluación ' + e.codigo + ' borrada.');
     EVAL.ev = null;

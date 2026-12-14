@@ -14,14 +14,30 @@ TIEMPOS.MUERTO_MIN_SEG = 5;
 /** Poda con tijera / con tijerón: se muestran siempre las dos (el podador puede cambiar de herramienta en la jornada). */
 TIEMPOS.esProductiva = function (r) { return r && TOP.actividad(r.actividad_id).clase === 'productiva'; };
 TIEMPOS.visible = function () { return true; };
-/** Herramientas exactas que ofrece la etapa de poda: las elegidas al inicio del registro de su familia
- *  (1 = Tijera, 2 = tijerones). [null] si es otra etapa o si la evaluación no tiene herramientas. */
-TIEMPOS.herrsDe = function (actId, extra) {
+/** Poda con tijera o con tijerón: llevan herramienta y # de macetas. */
+TIEMPOS.esPoda = function (actId) { actId = Number(actId); return actId === TOP.ID_TIJERA || actId === TOP.ID_TIJERON; };
+/** Tijerón en uso: el último cambio («Cambiar tijerón») o el tijerón elegido al inicio. */
+TIEMPOS.tijeronActual = function () {
+  var ev = EVAL.ev, l = (ev.herramientas || []).filter(function (k) { return TOP.familia(k) === 'TIJERON'; });
+  return ev.tijeron_actual && l.indexOf(ev.tijeron_actual) > -1 ? ev.tijeron_actual : (l[l.length - 1] || null);
+};
+/** Herramientas exactas que ofrece la etapa de poda: las de la evaluación de su familia
+ *  (1 = Tijera, 2 = tijerones). Para iniciar una toma de tijerón solo se ofrece el que está en uso;
+ *  `todos` (Corregir toma) ofrece todos los usados en el día. [null] si es otra etapa o si la evaluación no tiene herramientas. */
+TIEMPOS.herrsDe = function (actId, extra, todos) {
   if (actId !== TOP.ID_TIJERA && actId !== TOP.ID_TIJERON) return [null];
   var fam = actId === TOP.ID_TIJERA ? 'TIJERA' : 'TIJERON', hs = (EVAL.ev.herramientas || []);
   var l = hs.filter(function (k) { return TOP.familia(k) === fam; });
+  if (fam === 'TIJERON' && !todos && l.length > 1) l = [TIEMPOS.tijeronActual()];
   if (extra && l.indexOf(extra) < 0 && TOP.familia(extra) === fam) l.push(extra);
   return l.length ? l : (hs.length ? [] : [null]);
+};
+TIEMPOS.macetasTxt = function (n) { return n === null || n === undefined || n === '' ? '' : n + ' maceta' + (Number(n) === 1 ? '' : 's'); };
+TIEMPOS.leerMacetas = function (v) {
+  v = String(v === undefined || v === null ? '' : v).trim();
+  if (v === '') return null;
+  var n = Number(v);
+  return isFinite(n) && n >= 0 && n <= 9999 ? Math.round(n) : NaN;
 };
 
 TIEMPOS.clave = function () { return 'reloj.' + EVAL.ev.id; };
@@ -88,6 +104,8 @@ TIEMPOS.pintar = function (cont) {
       '<div class="top-reloj-cifra" data-cifra="' + DR.esc(r.inicio) + '">0:00</div>' +
       (muerto ? '<div class="sub">Se abrió solo al terminar la etapa anterior y se cierra al iniciar la siguiente.</div>' +
         (edita ? '<input class="top-muerto-nota" data-nota="' + DR.esc(r.inicio) + '" maxlength="200" placeholder="¿Qué pasó? Ej. esperó el tijerón, conversó con el supervisor…" value="' + DR.esc(r.nota || '') + '">' : '') :
+        (edita && TIEMPOS.esPoda(r.actividad_id) ? '<label class="top-macetas">N.° de macetas <input type="number" inputmode="numeric" min="0" max="9999" step="1" data-macetas="' +
+          DR.esc(r.inicio) + '" value="' + (r.macetas === null || r.macetas === undefined ? '' : r.macetas) + '" placeholder="0"></label>' : '') +
         (edita ? '<div class="acciones"><button type="button" class="btn grande verde" data-terminar="' + DR.esc(r.inicio) + '">Terminar etapa</button>' +
           '<button type="button" class="btn sec" data-descartar="' + DR.esc(r.inicio) + '">Descartar</button></div>' : '')) + '</section>';
   });
@@ -115,7 +133,7 @@ TIEMPOS.pintar = function (cont) {
                 (hk ? ' data-herr="' + DR.esc(hk) + '"' : '') + (etapa ? ' disabled' : '') + (a2.sustento ? ' title="' + DR.esc('Etapa nueva: ' + a2.sustento) + '"' : '') + '>' +
                 DR.esc(TOP.nombreToma({ actividad_id: a2.id, herramienta: hk })) + (on ? '<small>en curso</small>' : (a2.sustento ? '<small>nueva</small>' : '')) + (n ? '<b>' + n + '</b>' : '') + '</button>';
             }).join('');
-          }).join('') + '</div>';
+          }).join('') + '</div>' + (c === 'productiva' ? TIEMPOS.btnTijeron() : '');
       }).join('') + '<div class="acciones"><button type="button" class="btn sec chico" id="btnEtapaNueva">' + DR.ICONOS.mas + 'Etapa nueva</button>' +
         '<button type="button" class="btn sec chico" id="btnManual">' + DR.ICONOS.mas + 'Registrar a mano</button>' + TIEMPOS.btnEditarEtapas() + '</div>');
   } else if (edita || AT.esAdmin()) {
@@ -132,6 +150,7 @@ TIEMPOS.pintar = function (cont) {
       var a2 = TOP.actividad(t.actividad_id), cl = TOP.CLASES[a2.clase] || TOP.CLASES.espera;
       return '<button type="button" class="top-toma" data-toma="' + t.id + '"' + (edita ? '' : ' disabled') + ' style="--c:' + cl.c + '">' +
         '<span class="top-toma-nom">' + DR.esc(TOP.nombreToma(t)) +
+          (TIEMPOS.esPoda(t.actividad_id) ? '<small class="top-toma-mac">' + (t.macetas !== null && t.macetas !== undefined ? DR.esc(TIEMPOS.macetasTxt(t.macetas)) : 'sin n.° de macetas') + '</small>' : '') +
           (t.nota ? '<small>' + DR.esc(t.nota) + '</small>' : '') + '</span>' +
         '<span class="top-toma-hora">' + TOP.horaSeg(t.inicio) + ' → ' + (t.fin ? TOP.horaSeg(t.fin) : 'en curso') + '</span>' +
         '<b>' + (t.duracion_seg !== null ? TOP.seg(t.duracion_seg) : '—') + '</b></button>';
@@ -163,6 +182,14 @@ TIEMPOS.pintar = function (cont) {
       TIEMPOS.guardarRelojes(l);
     };
   });
+  DR.$$('[data-macetas]', cont).forEach(function (inp) {
+    inp.oninput = function () {
+      var ini = this.getAttribute('data-macetas'), v = TIEMPOS.leerMacetas(this.value), l = TIEMPOS.relojes();
+      l.forEach(function (x) { if (x.inicio === ini) x.macetas = isNaN(v) ? null : v; });
+      TIEMPOS.guardarRelojes(l);
+    };
+  });
+  if (DR.$('#btnCambiarTijeron')) DR.$('#btnCambiarTijeron').onclick = TIEMPOS.cambiarTijeron;
   DR.$$('[data-act]', cont).forEach(function (b) { b.onclick = function () { TIEMPOS.iniciar(Number(this.getAttribute('data-act')), this.getAttribute('data-herr') || null); }; });
   DR.$$('[data-toma]', cont).forEach(function (b) {
     b.onclick = function () { TIEMPOS.editar(EVAL.d.tiempos.filter(function (t) { return t.id === Number(b.getAttribute('data-toma')); })[0]); };
@@ -265,7 +292,8 @@ TIEMPOS.terminar = function (inicio, btn) {
   TIEMPOS.cerrar(r, ahora);
   if (TIEMPOS.jornadaAbierta()) TIEMPOS.abrir(TOP.ID_MUERTO, ahora);
   DR.vibrar([30, 40, 30]); DR.sonar(true);
-  DR.toast(TOP.nombreToma(r) + ': ' + TOP.seg((new Date(ahora) - new Date(r.inicio)) / 1000));
+  DR.toast(TOP.nombreToma(r) + ': ' + TOP.seg((new Date(ahora) - new Date(r.inicio)) / 1000) +
+    (TIEMPOS.esPoda(r.actividad_id) ? (r.macetas !== null && r.macetas !== undefined ? ' · ' + TIEMPOS.macetasTxt(r.macetas) : ' · sin n.° de macetas (tócala abajo para ponerlo)') : ''));
   TIEMPOS.pintar(DR.$('#seccion'));
 };
 
@@ -300,6 +328,7 @@ TIEMPOS.cerrar = function (r, fin) {
   var seg = (new Date(fin) - new Date(r.inicio)) / 1000;
   if (TIEMPOS.esMuerto(r) && seg < TIEMPOS.MUERTO_MIN_SEG && !(r.nota || '').trim()) { TIEMPOS.borrarServidor(r); return; }
   var p = { id: null, evaluacion_id: EVAL.ev.id, actividad_id: r.actividad_id, herramienta: r.herramienta || null, inicio: r.inicio, fin: fin, nota: r.nota || '' };
+  if (TIEMPOS.esPoda(r.actividad_id)) p.macetas = r.macetas === undefined ? null : r.macetas;
   TIEMPOS.idDe(r).then(function (id) {
     p.id = id || null;
     return AT.rpc('rpc_poda_guardar_tiempo', { p: p });
@@ -336,6 +365,43 @@ TIEMPOS.subirPendientes = function (avisar) {
     TOP.escribir(TIEMPOS.clavePend(), quedan.length ? quedan : null);
     if (avisar) DR.toast(quedan.length ? 'Aún sin señal: quedan ' + quedan.length + ' toma(s).' : 'Tomas pendientes subidas.', quedan.length ? 'error' : 'ok');
     if (quedan.length < pend.length) EVAL.recargarTiempos();
+  });
+};
+
+/* ------------------------------------------------ cambio de tijerón en el día */
+TIEMPOS.btnTijeron = function () {
+  var act = TIEMPOS.tijeronActual();
+  return '<div class="acciones top-tijeron-cambio"><button type="button" class="btn sec chico" id="btnCambiarTijeron">' + TOP.ICO_HERR.TIJERON +
+    (act ? 'Cambiar tijerón <small>(ahora ' + DR.esc(TOP.herrTxt(act)) + ')</small>' : 'Empezó a usar tijerón') + '</button></div>';
+};
+/** El podador cambió de tijerón: las tomas siguientes de «Poda con tijerón» salen con el tipo nuevo; las anteriores conservan el suyo. */
+TIEMPOS.cambiarTijeron = function () {
+  var act = TIEMPOS.tijeronActual(), etapa = TIEMPOS.etapa();
+  var ops = TOP.HERRAMIENTAS.filter(function (h) { return h.fam === 'TIJERON'; });
+  UI.abrirHoja('<h2>' + (act ? 'Cambiar tijerón' : '¿Qué tijerón usa?') + '</h2><div class="sub">' +
+      (act ? 'Ahora: <b>' + DR.esc(TOP.herrTxt(act)) + '</b>. ' : '') + 'Las tomas siguientes de Poda con tijerón (y las muestras del bimanual) salen con el tijerón nuevo; ' +
+      'lo ya registrado conserva el tijerón con que se midió.</div>' +
+    (etapa && etapa.actividad_id === TOP.ID_TIJERON ? '<div class="aviso alerta" style="margin-top:10px">La poda con tijerón en curso sigue con ' + DR.esc(TOP.herrTxt(etapa.herramienta)) +
+      '. Termínala y vuelve a iniciarla para medir con el nuevo.</div>' : '') +
+    '<div class="top-mats" style="margin-top:12px">' + ops.map(function (h) {
+      return '<button type="button" class="top-mat' + (h.k === act ? ' activo' : '') + '" data-nuevotij="' + h.k + '"' + (h.k === act ? ' disabled' : '') + '>' + TOP.ICO_HERR.TIJERON +
+        '<b>' + DR.esc(h.t) + '</b></button>';
+    }).join('') + '</div>' +
+    '<div class="acciones"><button type="button" class="btn sec" onclick="UI.cerrarHoja()">Cancelar</button></div>');
+  DR.$$('[data-nuevotij]').forEach(function (b) {
+    b.onclick = function () {
+      var k = b.getAttribute('data-nuevotij');
+      b.classList.add('cargando');
+      AT.rpc('rpc_poda_cambiar_tijeron', { p_eval: EVAL.ev.id, p_herr: k }).then(function (ev) {
+        EVAL.ev.herramientas = ev.herramientas; EVAL.ev.tijeron_actual = ev.tijeron_actual;
+        // El bimanual sigue al tijerón nuevo.
+        var st = TOP.leer('bim.' + EVAL.ev.id, null);
+        if (st && TOP.familia(st.herr) === 'TIJERON' && !st.corriendo && !(st.muestra && st.muestra.tiempos && st.muestra.tiempos.length)) { st.herr = k; TOP.escribir('bim.' + EVAL.ev.id, st); }
+        UI.cerrarHoja();
+        DR.toast('Tijerón cambiado a ' + TOP.herrTxt(k) + '.');
+        TIEMPOS.pintar(DR.$('#seccion'));
+      }).catch(function (e) { b.classList.remove('cargando'); DR.toast(e.message, 'error'); });
+    };
   });
 };
 
@@ -444,21 +510,31 @@ TIEMPOS.editar = function (t) {
   UI.abrirHoja('<h2>' + (nueva ? 'Registrar toma a mano' : 'Corregir toma') + '</h2><div class="form" id="frmToma" style="margin-top:12px">' +
     '<div class="campo ancho"><label>Etapa</label><select data-campo="actividad_id">' + ops.map(function (a) {
       // La poda: una opción por herramienta (valor «id|HERRAMIENTA»).
-      return TIEMPOS.herrsDe(a.id, t && t.actividad_id === a.id ? t.herramienta : null).map(function (hk) {
+      return TIEMPOS.herrsDe(a.id, t && t.actividad_id === a.id ? t.herramienta : null, true).map(function (hk) {
         var sel = t && t.actividad_id === a.id && (!hk || !t.herramienta || t.herramienta === hk);
         return '<option value="' + a.id + '|' + (hk || '') + '"' + (sel ? ' selected' : '') + '>' + DR.esc(TOP.nombreToma({ actividad_id: a.id, herramienta: hk })) + '</option>';
       }).join('');
     }).join('') + '</select></div>' +
     '<div class="campo"><label>Inicio</label><input type="datetime-local" step="1" data-campo="inicio" value="' + (t ? TOP.aLocal(t.inicio) : ahora) + '"></div>' +
     '<div class="campo"><label>Fin</label><input type="datetime-local" step="1" data-campo="fin" value="' + (t ? TOP.aLocal(t.fin) : ahora) + '"></div>' +
+    '<div class="campo ancho" id="campoMacetas"><label># de macetas <em>de esta toma de poda</em></label><input type="number" inputmode="numeric" min="0" max="9999" step="1" data-campo="macetas" value="' +
+      (t && t.macetas !== null && t.macetas !== undefined ? t.macetas : '') + '" placeholder="Ej. 12"></div>' +
     '<div class="campo ancho"><label>Nota <em>opcional</em></label><input data-campo="nota" maxlength="200" value="' + DR.esc(t ? t.nota : '') + '" placeholder="Ej. planta con mucha madera, interrupción…"></div></div>' +
     '<div class="acciones"><button type="button" class="btn verde" id="btnGuardarToma">Guardar</button>' +
     (nueva ? '' : '<button type="button" class="btn sec btn-peligro" id="btnBorrarToma">Borrar toma</button>') +
     '<button type="button" class="btn sec" onclick="UI.cerrarHoja()">Cancelar</button></div>');
+  var selEtapa = DR.$('#frmToma [data-campo="actividad_id"]');
+  var verMacetas = function () { DR.$('#campoMacetas').classList.toggle('oculto', !TIEMPOS.esPoda(String(selEtapa.value).split('|')[0])); };
+  selEtapa.addEventListener('change', verMacetas);
+  verMacetas();
   DR.$('#btnGuardarToma').onclick = function () {
     var f = UI.leerForm('frmToma'), btn = this;
     var sel = String(f.actividad_id || '').split('|');
     var p = { id: t ? t.id : null, evaluacion_id: EVAL.ev.id, actividad_id: Number(sel[0]), herramienta: sel[1] || null, inicio: TOP.aIso(f.inicio), fin: TOP.aIso(f.fin), nota: f.nota };
+    if (TIEMPOS.esPoda(p.actividad_id)) {
+      p.macetas = TIEMPOS.leerMacetas(f.macetas);
+      if (isNaN(p.macetas)) { DR.toast('El # de macetas debe ser un número entero entre 0 y 9999.', 'error'); return; }
+    }
     if (!p.inicio) { DR.toast('Falta la hora de inicio.', 'error'); return; }
     if (p.fin && p.fin < p.inicio) { DR.toast('El fin no puede ser antes del inicio.', 'error'); return; }
     btn.classList.add('cargando');

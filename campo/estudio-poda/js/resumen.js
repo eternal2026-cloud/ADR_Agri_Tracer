@@ -133,7 +133,8 @@ RES.dibujar = function (c, D, A, f) {
   var acts = A.actividades.filter(function (x) { return x.n; });
   h += UI.panel('Tiempo por actividad', 'Promedio del tiempo acumulado por jornada en cada actividad (suma de todos sus registros del día).',
     acts.length ? RES.barras(acts.map(function (x) {
-      return { etq: x.actividad.nombre, sub: x.n + ' registros · ' + x.nJornadas + ' jornada' + (x.nJornadas === 1 ? '' : 's') + ' · ' + TOP.CLASES[x.actividad.clase].t,
+      return { etq: x.actividad.nombre, sub: x.n + ' registros · ' + x.nJornadas + ' jornada' + (x.nJornadas === 1 ? '' : 's') + ' · ' + TOP.CLASES[x.actividad.clase].t +
+          (x.nMac ? ' · ' + x.macetas + ' macetas · ' + TOP.seg(x.segMaceta) + ' por maceta' : ''),
         valor: x.acum, color: TOP.CLASES[x.actividad.clase].c, texto: TOP.seg(x.acum) + ' <small>prom.</small>' };
     })) : '<div class="vacio">Aún no hay registros de tiempo cerrados.</div>');
 

@@ -130,3 +130,32 @@
 .bim-grupo { display: flex; align-items: center; gap: 8px; margin: 14px 0 6px; font-size: 14px; color: var(--verde, #76B729); }
 .bim-grupo:first-child { margin-top: 4px; }
 .bim-grupo svg { width: 20px; height: 20px; }
+
+/* 0083 · macetas y cambio de tijerón (Tiempos) */
+.top-macetas { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 10px 0 4px; font-size: 14px; color: var(--texto-2); }
+.top-macetas input { width: 110px; font-size: 20px; text-align: center; padding: 8px; }
+.top-toma-mac { color: var(--dr-verde, #76B729) !important; }
+.top-tijeron-cambio { margin: 4px 0 12px; }
+.top-tijeron-cambio .btn svg { width: 20px; height: 20px; margin-right: 6px; vertical-align: middle; }
+.top-tijeron-cambio small { opacity: .75; margin-left: 4px; }
+
+/* 0083 · bimanual por mano: lista del día y toma */
+.bim-dia { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-top: 12px; }
+.bim-dia-col { display: flex; flex-direction: column; gap: 8px; }
+.bim-dia-tit { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--texto-3); font-weight: 600; }
+.bim-dia-tit small { display: inline-block; min-width: 20px; margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: #3A3029; color: var(--texto); letter-spacing: 0; }
+.bim-dia-add { align-self: flex-start; }
+.bim-herr small { display: block; font-size: 11.5px; color: var(--texto-3); font-weight: 400; }
+.bim-herr b + small { margin-left: auto; }
+.bim-lista-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.bim-lista-cab h2 { margin: 0; }
+.bim-manos .opcion small { font-size: 11px; opacity: .8; margin-left: 4px; }
+.bim-accion-actual { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--borde); }
+.bim-accion-actual p { margin: 0; font-size: 16px; line-height: 1.35; color: var(--texto); }
+.bim-paso.hecho { opacity: .65; }
+.bim-paso.hecho .bim-paso-n { background: var(--dr-verde, #76B729); color: #fff; }
+.bim-acc-buscar { width: 100%; margin: 12px 0 8px; }
+.bim-acc-cat { display: flex; flex-direction: column; gap: 6px; max-height: 38vh; overflow-y: auto; }
+.bim-acc-op { display: flex; align-items: center; gap: 4px; width: 100%; padding: 9px 10px; border-radius: 12px; border: 1px solid var(--borde); background: var(--panel-2); color: var(--texto); font: 400 13.5px/1.35 var(--fuente); text-align: left; cursor: pointer; }
+.bim-acc-op > span:not(.bim-sim) { flex: 1; }
+.bim-acc-op small { font-size: 11px; color: var(--texto-3); }

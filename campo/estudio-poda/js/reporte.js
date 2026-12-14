@@ -115,11 +115,11 @@ REPORTE.excel = function (D, A) {
     var tomas = D.tiempos.slice().sort(function (a, b) { return a.inicio < b.inicio ? -1 : 1; });
     var wsT = hoja('Tomas', colsBase.concat([['ID actividad', 'actId', 20], ['Actividad', 'act', 34], ['Clase', 'clase', 16], ['Inicio', 'ini', 18, FH], ['Fin', 'fin', 18, FH],
       ['Duración (s)', 'seg', 11], ['Válida (1 = entra en la estadística)', 'val', 12], ['Primera toma de este podador en la actividad', 'pri', 14],
-      ['Duración (min:seg)', 'mmss', 11, MMSS], ['Nota', 'nota', 30]]),
+      ['Duración (min:seg)', 'mmss', 11, MMSS], ['# de macetas (poda)', 'mac', 10], ['Seg por maceta', 'segMac', 10, '0.0'], ['Nota', 'nota', 30]]),
       tomas.map(function (t) {
         var f = base(REPORTE.evalDe(D, t.evaluacion_id)), a = TOP.actividad(t.actividad_id);
         f.actId = TOP.claveToma(t); f.act = TOP.nombreToma(t); f.clase = TOP.CLASES[a.clase].t; f.ini = fechaX(t.inicio); f.fin = fechaX(t.fin);
-        f.seg = t.duracion_seg; f.nota = t.nota;
+        f.seg = t.duracion_seg; f.nota = t.nota; f.mac = t.macetas === undefined ? null : t.macetas;
         return f;
       }), 'FF6E6155');
     tomas.forEach(function (t, i) {
@@ -128,6 +128,8 @@ REPORTE.excel = function (D, A) {
       fo(wsT, c('Tomas', 'pri', n), 'IF(' + c('Tomas', 'val', n) + '=1,IF(COUNTIFS($' + L.Tomas.actId + '$2:' + c('Tomas', 'actId', n) + ',' + c('Tomas', 'actId', n) +
         ',$' + L.Tomas.codigo + '$2:' + c('Tomas', 'codigo', n) + ',' + c('Tomas', 'codigo', n) + ',$' + L.Tomas.val + '$2:' + c('Tomas', 'val', n) + ',1)=1,1,0),0)');
       fo(wsT, c('Tomas', 'mmss', n), 'IF(ISNUMBER(' + c('Tomas', 'seg', n) + '),' + c('Tomas', 'seg', n) + '/86400,"")');
+      fo(wsT, c('Tomas', 'segMac', n), 'IF(AND(ISNUMBER(' + c('Tomas', 'mac', n) + '),N(' + c('Tomas', 'mac', n) + ')>0,ISNUMBER(' + c('Tomas', 'seg', n) + ')),' +
+        c('Tomas', 'seg', n) + '/' + c('Tomas', 'mac', n) + ',"")', t.macetas > 0 && t.duracion_seg !== null ? t.duracion_seg / t.macetas : null);
     });
 
     // REBA: lo registrado + el recálculo con las tablas A, B y C (columnas verdes).
@@ -237,11 +239,12 @@ REPORTE.excel = function (D, A) {
     var wsS = hoja(TE, [['ID', 'id', 20], ['Actividad', 'act', 36], ['Clase', 'clase', 16], ['Tomas', 'n', 8], ['Podadores evaluados', 'nEval', 10],
       ['Promedio (s)', 'prom', 10], ['Mediana (s)', 'med', 10], ['P25 (s)', 'p25', 9], ['P75 (s)', 'p75', 9], ['Mín (s)', 'min', 8], ['Máx (s)', 'max', 8],
       ['CV %', 'cv', 8, '0.0'], ['Mediana (min:seg)', 'medMmss', 10, MMSS], ['Integra: mediana (s)', 'iMed', 10], ['✔ mediana', 'okMed', 8],
-      ['Integra: tomas', 'iN', 8], ['✔ tomas', 'okN', 8], ['Integra: CV %', 'iCv', 8, '0.0'], ['✔ CV', 'okCv', 8]],
+      ['Integra: tomas', 'iN', 8], ['✔ tomas', 'okN', 8], ['Integra: CV %', 'iCv', 8, '0.0'], ['✔ CV', 'okCv', 8],
+      ['Macetas (Σ, poda)', 'mac', 9], ['Seg por maceta', 'segMac', 10, '0.0']],
       acts.map(function (x) {
         return { id: x.clave || String(x.actividad.id), act: x.actividad.nombre, clase: TOP.CLASES[x.actividad.clase].t, iMed: x.med, iN: x.n, iCv: x.cv };
       }), VERDE);
-    verde(wsS, ['n', 'nEval', 'prom', 'med', 'p25', 'p75', 'min', 'max', 'cv', 'medMmss']);
+    verde(wsS, ['n', 'nEval', 'prom', 'med', 'p25', 'p75', 'min', 'max', 'cv', 'medMmss', 'mac', 'segMac']);
     acts.forEach(function (x, i) {
       var n = i + 2, k = function (key) { return c(TE, key, n); };
       var si = 'IF(' + cond('Tomas', 'actId', k('id')) + '*' + cond('Tomas', 'val', 1) + ',' + rg('Tomas', 'seg') + ')';
@@ -257,6 +260,11 @@ REPORTE.excel = function (D, A) {
       fo(wsS, k('medMmss'), k('med') + '/86400');
       fo(wsS, k('okMed'), chk(k('med'), k('iMed'), 0.5));
       fo(wsS, k('okN'), chk(k('n'), k('iN'), 0)); fo(wsS, k('okCv'), chk(k('cv'), k('iCv'), 0.1));
+      if (x.nMac) {
+        var conMac = ',' + rg('Tomas', 'actId') + ',' + k('id') + ',' + rg('Tomas', 'val') + ',1,' + rg('Tomas', 'mac') + ',">0")';
+        fo(wsS, k('mac'), 'SUMIFS(' + rg('Tomas', 'mac') + conMac, x.macetas);
+        fo(wsS, k('segMac'), 'IFERROR(SUMIFS(' + rg('Tomas', 'seg') + conMac + '/SUMIFS(' + rg('Tomas', 'mac') + conMac + ',"")', x.segMaceta);
+      }
     });
 
     // Distribución de la jornada por evaluación (minutos).
@@ -564,7 +572,7 @@ REPORTE.pdf = function (D, A) {
     titulo('1. Objetivo y metodología');
     parrafo('Estudiar el método del podador de arándano con un sustento medible. A cada podador se le observa durante su jornada y se registra:');
     parrafo('a) Tiempo por actividad (inicio y fin con segundos; dentro de una jornada con inicio y fin fijos; las etapas van una tras otra y el lapso entre ellas se registra como tiempo muerto) de las ' + TOP.actividades.length + ' actividades del seguimiento al podador, clasificadas en productiva, soporte necesario, espera/eliminable y personal.');
-    parrafo('b) Diagrama bimanual cronometrado en milisegundos: cada paso de la mano izquierda y de la derecha, con su tipo (operación, transporte, demora o sostener), por herramienta.');
+    parrafo('b) Diagrama bimanual cronometrado en milisegundos: cada acción de la mano izquierda y de la derecha (cada mano con su propia lista), con su tipo (operación, transporte, demora o sostener), por herramienta.');
     parrafo('c) Evaluación postural REBA (tablas A, B y C), hasta 6 por día.');
     parrafo('d) Encuesta al podador (1 por podador y día): experiencia, método, herramientas, tiempo perdido, aprendizaje, trucos y mejoras.');
     parrafo('Los resultados se calculan por podador para que cada persona pese igual: tiempo productivo (promedio de sus jornadas) y REBA (promedio de sus posturas); luego se promedian entre podadores.');

@@ -87,7 +87,10 @@ AT.ACCESOS = [
       { id: 'campo.top.propuesta', t: 'Propuesta de estándar' }] },
     { id: 'campo.poda', t: 'Estudio de podador', funciones: [
       { id: 'campo.poda.evaluar', t: 'Evaluar (tiempos, bimanual, REBA, encuesta)', registra: true },
-      { id: 'campo.poda.resumen', t: 'Resumen e informe' }] }] },
+      { id: 'campo.poda.resumen', t: 'Resumen e informe' }] },
+    { id: 'campo.portabin', t: 'Estudio de portabin', funciones: [
+      { id: 'campo.portabin.evaluar', t: 'Registrar recorridos y medir distancias', registra: true },
+      { id: 'campo.portabin.resumen', t: 'Resumen y Excel' }] }] },
   { id: 'planta', t: 'Ingeniería · Planta', modulos: [
     { id: 'planta.reubicacion', t: 'Reubicación de personal', sinHorario: true, funciones: [
       { id: 'planta.reubicacion', t: 'Reubicación de personal' }] },

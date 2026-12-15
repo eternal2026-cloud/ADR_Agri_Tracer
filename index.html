@@ -95,7 +95,8 @@ var ICO = {
   mantenimiento: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5a4 4 0 0 0-5.2 5.2L4 17l3 3 5.3-5.3a4 4 0 0 0 5.2-5.2l-2.3 2.3-2.2-.8-.8-2.2z"/><path d="m16 17 1.5 1.5L21 15"/></svg>',
   cliente: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 20 9.3l-3 9.2H7L4 9.3z"/><path d="M9 12.5c.8 1.2 1.8 1.8 3 1.8s2.2-.6 3-1.8"/><circle cx="9.6" cy="9.8" r=".6" fill="currentColor"/><circle cx="14.4" cy="9.8" r=".6" fill="currentColor"/></svg>',
   estrella: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3.5 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>',
-  tijera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.6 8.6 20 18M8.6 15.4 20 6"/></svg>'
+  tijera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.6 8.6 20 18M8.6 15.4 20 6"/></svg>',
+  tractor: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="16.5" r="3.5"/><circle cx="18" cy="17.5" r="2.5"/><path d="M5 12.5V6h6l1.5 5H19a1 1 0 0 1 1 1v3.5M10.5 17.5h5M8 6V4"/></svg>'
 };
 
 /**
@@ -117,7 +118,9 @@ var GRUPOS = [
     { href: 'campo/estudio-top/', color: '#76B729', nombre: 'Estudio de cosechador TOP', icono: ICO.estrella,
       sub: 'Tiempos por actividad, estándares, REBA y ergonomía para actualizar el estándar de cosecha', roles: TODOS, acceso: 'campo.top' },
     { href: 'campo/estudio-poda/', color: '#A27BD6', nombre: 'Estudio de podador', icono: ICO.tijera,
-      sub: 'Tiempos por actividad, diagrama bimanual con milisegundos, REBA y encuesta al podador de arándano', roles: TODOS, acceso: 'campo.poda' }
+      sub: 'Tiempos por actividad, diagrama bimanual con milisegundos, REBA y encuesta al podador de arándano', roles: TODOS, acceso: 'campo.poda' },
+    { href: 'campo/estudio-portabin/', color: '#C98A2E', nombre: 'Estudio de portabin', icono: ICO.tractor,
+      sub: 'Tiempos y metros de ingreso, carga y salida del portabin, velocidad en km/h y tipo de suelo', roles: TODOS, acceso: 'campo.portabin' }
   ] },
   { id: 'planta', titulo: 'Ingeniería · Planta', sub: 'Operación en planta', modulos: [
     { href: 'reubicacion/', color: '#EF7C3B', nombre: 'Reubicación de personal', icono: ICO.personas,

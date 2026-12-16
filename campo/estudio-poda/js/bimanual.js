@@ -1,21 +1,20 @@
 /* ============================================================================
  * bimanual.js — PESTAÑA BIMANUAL DE LA EVALUACIÓN (objeto BIM)
- * Tres segmentos: Tomar | Lista del día | Resumen.
+ * Cuatro segmentos: Tomar | Avance | Lista del día | Resumen.
  * Desde 0083 los pasos van SEPARADOS POR MANO: cada evaluación (un podador en un día)
  * tiene su propia lista por herramienta (Tijera / Tijerón) y por mano, que arma el
  * auxiliar en el orden que ve (poda_bim_lista, catálogo poda_bim_acciones). Una mano
  * puede hacer una acción y la otra nada.
- * Tomar: un solo cronómetro con milisegundos; se elige la mano (Izq / Der) y se mide
- * la acción que toca de SU lista. Cada mano lleva su propio avance; la muestra se
- * cierra cuando las dos manos (las que tienen lista) llegan al final, o a mano.
- * Un mismo botón hace INICIO y FIN; se mide con performance.now() y el ev.timeStamp
- * del pointerdown. El estado en curso vive en localStorage (integra.poda.bim.<evalId>)
- * con t0_epoch para recuperarse tras una recarga (esa medición queda «interrumpido»).
- * Cada muestra cerrada va a la cola integra.poda.pend.bim.<evalId> y sube con UNA
- * llamada a rpc_poda_guardar_muestra (id uuid del celular: reintentar no duplica).
- * Resumen: BIMRES (bim-resumen.js) con los datos de esta evaluación.
+ * Tomar soporta dos modos de captura:
+ *  · Por secuencia (flujo 1 → 2 → …): avanza en la lista de la mano y cierra al completar
+ *    las manos (o con «Guardar lo medido»). Si se vuelve a medir un paso que ya tenía tiempo
+ *    en la muestra abierta, cierra y guarda sola la anterior para no sobrescribir nada.
+ *  · Por paso (repetir): se queda fijo en el paso elegido y cada FIN guarda ese tiempo al
+ *    instante (sin rellenar vacíos ni ceros en los demás pasos).
+ * Avance: muestra cuántos tiempos lleva cada paso de cada mano y herramienta en tiempo real
+ * (servidor + cola sin señal + muestra en curso), con promedio y salto directo a medir.
  * ==========================================================================*/
-var BIM = { sucio: false, seg: 'tomar', st: null, cont: null, famLista: null, _raf: 0, _wake: null, _quiereWake: false, _t0: null, _run: null, _ult: -1e9, _conf: false, _subiendo: null };
+var BIM = { sucio: false, seg: 'tomar', st: null, cont: null, famLista: null, herrAvance: null, _raf: 0, _wake: null, _quiereWake: false, _t0: null, _run: null, _ult: -1e9, _conf: false, _subiendo: null };
 
 /** Toques dentro de 80 ms del anterior se ignoran; un paso de menos de 100 ms se rechaza; más de 60 s pregunta. */
 BIM.TOQUE_MIN = 80;
@@ -54,6 +53,8 @@ BIM.edita = function () {
 BIM.manoTxt = function (m) { return m === 'I' ? 'Mano izquierda' : 'Mano derecha'; };
 BIM.manoCorta = function (m) { return m === 'I' ? 'Izq' : 'Der'; };
 BIM.otra = function (m) { return m === 'I' ? 'D' : 'I'; };
+BIM.nTxt = function (n) { n = n || 0; return n + (n === 1 ? ' tiempo' : ' tiempos'); };
+BIM.modoPaso = function () { return TOP.leer('bim.modo', 'secuencia') === 'paso'; };
 
 /* ------------------------------------------------ lista del día (por herramienta y mano) */
 BIM.fam = function (herr) { return TOP.familia(herr); };
@@ -343,8 +344,8 @@ BIM.pintar = function (cont) {
   }
   var edita = BIM.edita();
   BIM.cargarEstado();
-  var segs = (edita ? [['tomar', 'Tomar']] : []).concat([['lista', 'Lista del día'], ['resumen', 'Resumen']]);
-  if (!segs.some(function (s) { return s[0] === BIM.seg; })) BIM.seg = edita ? 'tomar' : 'resumen';
+  var segs = (edita ? [['tomar', 'Tomar']] : []).concat([['avance', 'Avance'], ['lista', 'Lista del día'], ['resumen', 'Resumen']]);
+  if (!segs.some(function (s) { return s[0] === BIM.seg; })) BIM.seg = edita ? 'tomar' : 'avance';
   cont.innerHTML = '<div class="bim"><div class="opciones bim-segs">' + segs.map(function (s) {
     return '<button type="button" class="opcion' + (BIM.seg === s[0] ? ' activa' : '') + '" data-bimseg="' + s[0] + '">' + s[1] + '</button>';
   }).join('') + '</div><div id="bimCuerpo"></div></div>';
@@ -357,6 +358,7 @@ BIM.pintar = function (cont) {
   });
   var c = DR.$('#bimCuerpo', cont);
   if (BIM.seg === 'tomar') BIM.pintarTomar(c);
+  else if (BIM.seg === 'avance') BIM.pintarAvance(c);
   else if (BIM.seg === 'lista') BIM.pintarListaDia(c);
   else BIM.pintarResumen(c);
 };
@@ -364,9 +366,9 @@ BIM.pintar = function (cont) {
 BIM.pintarResumen = function (c) {
   BIM.soltarWake();
   var n = BIM.pendientes();
-  c.innerHTML = (n ? '<div class="aviso alerta" style="margin-bottom:12px">' + n + ' muestra(s) aún no suben y no cuentan en este resumen.</div>' : '') + '<div id="bimRes"></div>';
+  c.innerHTML = (n ? '<div class="aviso alerta" style="margin-bottom:12px">' + n + ' registro(s) aún no suben y no cuentan en este resumen (sí se ven en «Avance»).</div>' : '') + '<div id="bimRes"></div>';
   BIMRES.pintar(DR.$('#bimRes', c), { muestras: EVAL.d.bimMuestras || [], bimt: EVAL.d.bimTiempos || [], evals: [EVAL.ev],
-    edita: BIM.edita(), alCambiar: function () { BIM.pintar(BIM.cont); } });
+    lista: EVAL.d.bimLista || [], edita: BIM.edita(), alCambiar: function () { BIM.pintar(BIM.cont); } });
 };
 
 /* ------------------------------------------------ Tomar */
@@ -391,18 +393,24 @@ BIM.pintarTomar = function (c) {
       '<div class="bim-fila"><span class="bim-etq">Mano</span><div class="opciones bim-manos">' + BIM.MANOS.map(function (m) {
         return '<button type="button" class="opcion" data-mano="' + m[0] + '">' + m[2] + ' <small data-manoav="' + m[0] + '"></small></button>';
       }).join('') + '</div></div>' +
+      '<div class="bim-fila" style="margin-top:8px"><span class="bim-etq">Modo</span><div class="opciones bim-modos">' +
+        '<button type="button" class="opcion" data-bimmodo="secuencia">Por secuencia</button>' +
+        '<button type="button" class="opcion" data-bimmodo="paso">Por paso (repetir)</button>' +
+      '</div></div>' +
+      '<div class="bim-modo-nota" id="bimModoNota"></div>' +
       '<div id="bimConfirma"></div>' +
     '</section>' +
     '<section class="panel bim-actual" id="bimActual"></section>' +
-    '<section class="panel"><div class="bim-lista-cab"><h2 id="bimListaTit"></h2><button type="button" class="btn mini sec" id="bimAgregar">' + DR.ICONOS.mas + 'Actividad</button></div>' +
-      '<div class="sub">Toca una acción para que sea la siguiente en medirse. Si ves otra, agrégala con «+ Actividad».</div><div id="bimLista" class="bim-lista"></div></section>' +
+    '<section class="panel"><div class="bim-lista-cab"><h2 id="bimListaTit"></h2><div class="bim-lista-acc">' +
+      '<button type="button" class="btn mini sec" id="bimVerAvance">Conteos ›</button>' +
+      '<button type="button" class="btn mini sec" id="bimAgregar">' + DR.ICONOS.mas + 'Actividad</button></div></div>' +
+      '<div class="sub">Toca una acción para medirla. Al costado ves cuántos tiempos llevas en cada paso y su promedio.</div><div id="bimLista" class="bim-lista"></div></section>' +
     '<div class="bim-opc"><button type="button" class="opcion" id="bimEnc">Encadenar</button>' +
-      '<button type="button" class="btn sec chico" id="bimCerrarM">Cerrar muestra</button>' +
+      '<button type="button" class="btn sec chico" id="bimCerrarM">Guardar lo medido</button>' +
       '<button type="button" class="btn sec chico" id="bimCorregir">Corregir tiempos</button>' +
-      '<button type="button" class="btn sec chico btn-peligro" id="bimDescartar">Descartar última muestra</button></div>' +
-    '<div class="ayuda-campo bim-ayuda">Elige la mano y toca INICIO / FIN. Cada mano avanza en su propia lista; al terminar una mano se pasa sola a la otra. ' +
-      'La muestra se guarda cuando las dos manos completan su lista (o con «Cerrar muestra»). Encadenar: al tocar FIN arranca enseguida la acción siguiente de esa mano. ' +
-      'Deshacer cancela la acción en curso o quita el último tiempo. Saltar pasa a la siguiente sin medir.</div>' +
+      '<button type="button" class="btn sec chico btn-peligro" id="bimDescartar">Descartar último</button></div>' +
+    '<div class="ayuda-campo bim-ayuda"><b>¿Cómo se guardan los tiempos?</b> Solo se guarda el paso cronometrado: los demás pasos <b>no se guardan vacíos ni en cero</b>, y el ciclo total suma el promedio de cada paso. ' +
+      'Usa <b>Por paso (repetir)</b> si te enfocas en medir varias veces un mismo paso (cada FIN lo guarda solo), o <b>Por secuencia</b> si sigues toda la lista 1 → 2 → …</div>' +
     '<div class="bim-espacio"></div>' +
     '<div class="bim-barra" id="bimBarra"><button type="button" class="btn sec bim-lado" id="bimDeshacer">↶ Deshacer</button>' +
       '<button type="button" class="bim-main bim-ini" id="bimMain">INICIO</button>' +
@@ -412,10 +420,17 @@ BIM.pintarTomar = function (c) {
   DR.$$('[data-mano]', c).forEach(function (b) {
     b.onclick = function () { BIM.elegirMano(b.getAttribute('data-mano')); };
   });
+  DR.$$('[data-bimmodo]', c).forEach(function (b) {
+    b.onclick = function () { BIM.cambiarModo(b.getAttribute('data-bimmodo')); };
+  });
   DR.$('#bimTerminar').onclick = BIM.terminarToma;
   DR.$('#bimEnc').onclick = function () { TOP.escribir('bim.encadenar', !BIM.encadenar()); BIM.pintarCab(); };
   DR.$('#bimDescartar').onclick = BIM.descartarUltima;
   DR.$('#bimCerrarM').onclick = BIM.cerrarAMano;
+  DR.$('#bimVerAvance').onclick = function () {
+    if (BIM._conf) return;
+    BIM.herrAvance = st.herr; BIM.seg = 'avance'; BIM.pintar(BIM.cont);
+  };
   DR.$('#bimAgregar').onclick = function () {
     if (BIM._conf) return;
     BIM.agregarAccion(BIM.fam(st.herr), st.mano, function () { BIM.refrescar(); });
@@ -432,7 +447,7 @@ BIM.pintarTomar = function (c) {
     if (b) BIM.elegirAccion(Number(b.getAttribute('data-accion')));
   };
   DR.$('#bimDeshacer').onclick = BIM.deshacer;
-  DR.$('#bimSaltar').onclick = BIM.saltar;
+  DR.$('#bimSaltar').onclick = function () { if (BIM.modoPaso()) BIM.siguientePaso(); else BIM.saltar(); };
   var main = DR.$('#bimMain');
   main.addEventListener(window.PointerEvent ? 'pointerdown' : 'touchstart', BIM.toque, { passive: false });
   main.onclick = function (e) { if (e.detail === 0) BIM.toque(null); };   // teclado (Enter / Espacio)
@@ -457,17 +472,40 @@ BIM.hechas = function (st, mano) {
 BIM.pintarCab = function () {
   var st = BIM.st, el = DR.$('#bimToma');
   if (!el) return;
-  var hechas = BIM.enToma(st.sesion, st.muestra && st.muestra.id).length, fam = BIM.fam(st.herr);
-  el.textContent = 'Toma ' + st.sesion + ' · Muestra ' + (hechas + 1);
+  var porPaso = BIM.modoPaso(), s = BIM.stats(st), fam = BIM.fam(st.herr);
+  var totTiempos = Object.keys(s).reduce(function (ac, id) { return ac + (s[id].n || 0); }, 0);
+  var hechas = BIM.enToma(st.sesion, st.muestra && st.muestra.id).length;
+  el.textContent = porPaso ? ('Toma ' + st.sesion + ' · Por paso') : ('Toma ' + st.sesion + ' · Muestra ' + (hechas + 1));
   var total = BIM.todas().filter(function (m) { return !m.descartada; }).length;
-  DR.$('#bimTomaSub').textContent = total + ' muestra(s) válidas en la evaluación' + (st.muestra && st.muestra.tiempos.length ? ' · muestra en curso' : '');
+  DR.$('#bimTomaSub').textContent = BIM.nTxt(totTiempos) + ' con ' + TOP.herrTxt(st.herr) + ' · ' + total + ' registro(s) en la evaluación' +
+    (!porPaso && st.muestra && st.muestra.tiempos.length ? ' · muestra en curso (' + st.muestra.tiempos.length + ')' : '');
   DR.$$('[data-mano]').forEach(function (b) { b.classList.toggle('activa', b.getAttribute('data-mano') === st.mano); });
   BIM.MANOS.forEach(function (m) {
-    var s = DR.$('[data-manoav="' + m[0] + '"]');
-    if (!s) return;
-    var l = BIM.lista(fam, m[0]), h = BIM.hechas(st, m[0]), n = l.filter(function (a) { return h[a.id]; }).length;
-    s.textContent = l.length ? n + '/' + l.length + ((st.muestra && st.muestra.hecho && st.muestra.hecho[m[0]]) ? ' ✓' : '') : 'sin lista';
+    var sp = DR.$('[data-manoav="' + m[0] + '"]');
+    if (!sp) return;
+    var l = BIM.lista(fam, m[0]);
+    if (!l.length) { sp.textContent = 'sin lista'; return; }
+    if (porPaso) {
+      var nMano = l.reduce(function (ac, a) { return ac + ((s[a.id] && s[a.id].n) || 0); }, 0);
+      sp.textContent = l.length + 'p · ' + nMano + 't';
+    } else {
+      var h = BIM.hechas(st, m[0]), n = l.filter(function (a) { return h[a.id]; }).length;
+      sp.textContent = n + '/' + l.length + ((st.muestra && st.muestra.hecho && st.muestra.hecho[m[0]]) ? ' ✓' : '');
+    }
   });
+  DR.$$('[data-bimmodo]').forEach(function (b) {
+    var activo = (b.getAttribute('data-bimmodo') === 'paso') === porPaso;
+    b.classList.toggle('activa', activo);
+  });
+  var notaModo = DR.$('#bimModoNota');
+  if (notaModo) {
+    notaModo.textContent = porPaso ? 'Fijo en el paso elegido: cada FIN guarda ese tiempo al instante (sin vacíos en los demás pasos).' :
+      'Avanza paso a paso en la lista; guarda al completar las manos o con «Guardar lo medido».';
+  }
+  var btnCerrar = DR.$('#bimCerrarM');
+  if (btnCerrar) btnCerrar.classList.toggle('oculto', porPaso && !(st.muestra && st.muestra.tiempos.length));
+  var btnSaltar = DR.$('#bimSaltar');
+  if (btnSaltar) btnSaltar.textContent = porPaso ? 'Sig. paso ›' : 'Saltar ›';
   var enc = DR.$('#bimEnc');
   if (enc) { enc.classList.toggle('activa', BIM.encadenar()); enc.textContent = 'Encadenar: ' + (BIM.encadenar() ? 'sí' : 'no'); }
 };
@@ -483,47 +521,96 @@ BIM.pintarActual = function () {
     return;
   }
   var l = BIM.lista(BIM.fam(st.herr), mano), i = BIM.indice(l, q.id);
+  var est = BIM.stats(st)[q.id], nT = est ? est.n : 0;
   var ult = st.ultimo ? TOP.accion(st.ultimo.accion_id) : null;
   el.classList.toggle('corriendo', !!c);
-  el.innerHTML = '<div class="bim-actual-cab"><span class="bim-n">' + DR.esc(BIM.manoTxt(mano)) + ' · ' + (i < 0 ? 'fuera de la lista' : 'acción ' + (i + 1) + ' de ' + l.length) + '</span>' +
-    (c ? '<span class="pill ' + (c.interrumpido ? 'naranja' : 'verde') + '">' + (c.interrumpido ? 'Recuperado tras recargar' : 'Midiendo') + '</span>' : '') + '</div>' +
+  el.innerHTML = '<div class="bim-actual-cab"><span class="bim-n">' + DR.esc(BIM.manoTxt(mano)) + ' · ' + (i < 0 ? 'fuera de la lista' : 'paso ' + (i + 1) + ' de ' + l.length) + '</span>' +
+    '<div class="bim-actual-pills"><span class="pill ' + (nT >= 5 ? 'verde' : (nT ? 'azul' : 'naranja')) + '">Llevas ' + BIM.nTxt(nT) + (nT ? ' · prom. ' + TOP.ms(est.prom) : '') + '</span>' +
+    (c ? '<span class="pill ' + (c.interrumpido ? 'naranja' : 'verde') + '">' + (c.interrumpido ? 'Recuperado' : 'Midiendo') + '</span>' : '') + '</div></div>' +
     '<div class="bim-accion-actual">' + BIM.sim(q.tipo, 'grande') + '<p>' + DR.esc(q.descripcion) + '</p></div>' +
     '<div class="bim-crono" id="bimCrono">' + TOP.crono(c ? BIM.transcurrido(st) : 0) + '</div>' +
     '<div class="bim-ultimo">' + (st.ultimo ? 'Último: ' + DR.esc(BIM.manoCorta(st.ultimo.mano)) + ' · «' + DR.esc(DR.recortar(ult ? ult.descripcion : '', 40)) + '» · <b>' + TOP.ms(st.ultimo.ms) + '</b>' :
-      'Toca INICIO cuando empiece la acción.') + '</div>';
+      (BIM.modoPaso() ? 'Modo por paso: toca INICIO y FIN para guardar este paso.' : 'Toca INICIO cuando empiece la acción.')) + '</div>';
 };
 
-/** Último tiempo y n.° de veces medida cada acción (servidor + cola + muestra en curso) con esta herramienta. */
-BIM.stats = function (st) {
-  var r = {}, herr = st.herr;
-  var poner = function (aid, ms) { var x = r[aid] = r[aid] || { n: 0, ult: null }; x.n++; x.ult = ms; };
+/** Estadística en vivo de cada acción con una herramienta exacta (servidor + cola + muestra en curso). */
+BIM.statsPorHerr = function (herr) {
+  var r = {};
+  if (!EVAL.ev || !herr) return r;
+  var poner = function (aid, ms, curso) {
+    if (!aid || typeof ms !== 'number' || !isFinite(ms)) return;
+    var x = r[aid];
+    if (!x) x = r[aid] = { n: 0, suma: 0, prom: 0, min: ms, max: ms, ult: ms, enCurso: false };
+    x.n++; x.suma += ms; x.prom = x.suma / x.n;
+    if (ms < x.min) x.min = ms;
+    if (ms > x.max) x.max = ms;
+    x.ult = ms;
+    if (curso) x.enCurso = true;
+  };
   var cola = BIM.cola(EVAL.ev.id), enCola = {};
   cola.forEach(function (m) { enCola[m.id] = true; });
-  var ms = {};
-  ((EVAL.d && EVAL.d.bimMuestras) || []).forEach(function (m) { if (!enCola[m.id] && !m.descartada && m.herramienta === herr) ms[m.id] = m; });
-  ((EVAL.d && EVAL.d.bimTiempos) || []).filter(function (t) { return ms[t.muestra_id] && t.accion_id; })
-    .sort(function (a, b) { return (ms[a.muestra_id].numero || 0) - (ms[b.muestra_id].numero || 0); })
-    .forEach(function (t) { poner(t.accion_id, t.ms); });
-  var deMuestra = function (m) {
-    var k = {};
-    (m.tiempos || []).forEach(function (t) { if (!t.accion_id) return; var kk = t.accion_id + '|' + t.mano; if (!k[kk]) { k[kk] = 1; poner(t.accion_id, t.ms); } else r[t.accion_id].ult = t.ms; });
+  var enCurso = BIM.st && BIM.st.ev === EVAL.ev.id ? BIM.st.muestra : null, idCurso = enCurso ? enCurso.id : null;
+  var ms = {}, porMuestra = {};
+  ((EVAL.d && EVAL.d.bimMuestras) || []).forEach(function (m) {
+    if (!enCola[m.id] && m.id !== idCurso && !m.descartada && m.herramienta === herr) ms[m.id] = m;
+  });
+  ((EVAL.d && EVAL.d.bimTiempos) || []).forEach(function (t) {
+    if (!ms[t.muestra_id] || !t.accion_id) return;
+    var k = t.muestra_id + '|' + t.accion_id + '|' + t.mano;
+    porMuestra[k] = t;
+  });
+  Object.keys(porMuestra).map(function (k) { return porMuestra[k]; })
+    .sort(function (a, b) { return ((ms[a.muestra_id].numero || 0) - (ms[b.muestra_id].numero || 0)) || ((a.id || 0) - (b.id || 0)); })
+    .forEach(function (t) { poner(t.accion_id, t.ms, false); });
+  var deMuestra = function (m, curso) {
+    var ult = {}, orden = [];
+    (m.tiempos || []).forEach(function (t) {
+      if (!t.accion_id) return;
+      var kk = t.accion_id + '|' + t.mano;
+      if (!ult[kk]) orden.push(kk);
+      ult[kk] = t;
+    });
+    orden.forEach(function (kk) { poner(ult[kk].accion_id, ult[kk].ms, curso); });
   };
-  cola.filter(function (m) { return m.herramienta === herr && m._descartar !== true; }).forEach(deMuestra);
-  if (st.muestra && st.muestra.herramienta === herr) deMuestra(st.muestra);
+  cola.filter(function (m) { return m.id !== idCurso && m.herramienta === herr && m._descartar !== true; }).forEach(function (m) { deMuestra(m, false); });
+  if (enCurso && enCurso.herramienta === herr) deMuestra(enCurso, true);
   return r;
+};
+
+/** Estadística sumando todas las herramientas de una familia (TIJERA o TIJERON), para «Lista del día». */
+BIM.statsPorFam = function (fam) {
+  var hs = {}, r = {};
+  ((EVAL.ev && EVAL.ev.herramientas) || []).forEach(function (k) { if (BIM.fam(k) === fam) hs[k] = true; });
+  BIM.todas().forEach(function (m) { if (m.herramienta && BIM.fam(m.herramienta) === fam) hs[m.herramienta] = true; });
+  Object.keys(hs).forEach(function (hk) {
+    var s = BIM.statsPorHerr(hk);
+    Object.keys(s).forEach(function (aid) {
+      var o = s[aid], x = r[aid];
+      if (!x) r[aid] = { n: o.n, suma: o.suma, prom: o.prom, min: o.min, max: o.max, ult: o.ult };
+      else { x.n += o.n; x.suma += o.suma; x.prom = x.suma / x.n; x.min = Math.min(x.min, o.min); x.max = Math.max(x.max, o.max); x.ult = o.ult; }
+    });
+  });
+  return r;
+};
+
+BIM.stats = function (st) {
+  return BIM.statsPorHerr(((st || BIM.st) || {}).herr);
 };
 
 BIM.pintarLista = function () {
   var st = BIM.st, el = DR.$('#bimLista');
   if (!el) return;
   var fam = BIM.fam(st.herr), l = BIM.lista(fam, st.mano), s = BIM.stats(st), act = BIM.actual(st, st.mano);
-  var corre = st.corriendo && st.corriendo.mano === st.mano ? st.corriendo.accion_id : null, h = BIM.hechas(st, st.mano);
+  var corre = st.corriendo && st.corriendo.mano === st.mano ? st.corriendo.accion_id : null;
+  var h = BIM.modoPaso() ? {} : BIM.hechas(st, st.mano);
   DR.$('#bimListaTit').textContent = BIM.manoTxt(st.mano) + ' · ' + TOP.herrTxt(st.herr);
   el.innerHTML = l.map(function (a, i) {
     var x = s[a.id];
+    var clsPill = x ? (x.n >= 5 ? 'ok' : 'con') : 'cero';
     return '<button type="button" class="bim-paso' + (act && act.id === a.id ? ' actual' : '') + (corre === a.id ? ' corriendo' : '') + (h[a.id] ? ' hecho' : '') + '" data-accion="' + a.id + '">' +
-      '<span class="bim-paso-n">' + (h[a.id] ? '✓' : i + 1) + '</span><span class="bim-paso-txt"><span>' + BIM.sim(a.tipo) + DR.esc(a.descripcion) + '</span></span>' +
-      '<span class="bim-paso-dato">' + (x ? '<b>' + TOP.ms(x.ult) + '</b><small>×' + x.n + '</small>' : '<small>sin medir</small>') + '</span></button>';
+      '<span class="bim-paso-n">' + (h[a.id] ? '✓' : i + 1) + '</span><span class="bim-paso-txt"><span>' + BIM.sim(a.tipo) + '<em>' + DR.esc(a.descripcion) + '</em></span></span>' +
+      '<span class="bim-paso-dato"><span class="bim-n-pill ' + clsPill + '">' + BIM.nTxt(x ? x.n : 0) + '</span>' +
+      (x ? '<small>Prom. ' + TOP.ms(x.prom) + (x.n > 1 ? ' · últ. ' + TOP.ms(x.ult) : '') + '</small>' : '<small>pendiente</small>') + '</span></button>';
   }).join('') || '<div class="vacio">Sin acciones para esta mano.</div>';
 };
 
@@ -597,9 +684,33 @@ BIM.nuevaMuestra = function (st) {
   return { id: BIM.uuid(), evaluacion_id: EVAL.ev.id, sesion: st.sesion, numero: BIM.siguienteNumero(), herramienta: st.herr, inicio: new Date().toISOString(), tiempos: [], hecho: {} };
 };
 
+BIM.cambiarModo = function (modo) {
+  var st = BIM.st, aPaso = modo === 'paso';
+  if (BIM._conf || aPaso === BIM.modoPaso()) return;
+  if (st.corriendo) { DR.toast('Toca FIN (o Deshacer) antes de cambiar el modo.', 'info'); return; }
+  var previa = null;
+  if (aPaso && st.muestra && st.muestra.tiempos.length) {
+    previa = BIM.cerrarMuestra(st, 'Guardada al pasar a modo por paso');
+    BIM.guardar(st);
+  }
+  TOP.escribir('bim.modo', aPaso ? 'paso' : 'secuencia');
+  BIM.refrescar();
+  if (previa) {
+    DR.toast('Muestra ' + previa.numero + ' guardada. Modo por paso activo.');
+    BIM.subirPendientes(true).then(function () { BIM.pintarCab(); BIM.pintarActual(); BIM.pintarLista(); });
+  } else {
+    DR.toast(aPaso ? 'Modo por paso: cada FIN guarda ese paso y se queda en él.' : 'Modo por secuencia: avanza paso a paso en la lista.', 'info');
+  }
+};
+
 BIM.iniciar = function (st, t) {
   var a = BIM.actual(st, st.mano);
   if (!a) { DR.toast('La ' + BIM.manoTxt(st.mano).toLowerCase() + ' no tiene acciones: agrégalas con «+ Actividad».', 'error'); return false; }
+  // Si este mismo paso ya tenía un tiempo en la muestra abierta, se cierra y guarda la anterior para no sobrescribirlo nunca.
+  if (st.muestra && (st.muestra.tiempos || []).some(function (x) { return x.accion_id === a.id && x.mano === st.mano; })) {
+    BIM.cerrarMuestra(st, BIM.modoPaso() ? 'Por paso' : 'Paso repetido');
+    BIM.subirPendientes(true);
+  }
   if (!st.muestra) st.muestra = BIM.nuevaMuestra(st);
   var id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   st.corriendo = { id: id, accion_id: a.id, mano: st.mano, t0_epoch: Date.now() - (BIM.perfAhora() - t), interrumpido: false };
@@ -638,8 +749,11 @@ BIM.fin = function (st, ms, t, sinEncadenar) {
   BIM.refrescar();
   if (st.corriendo) BIM.arrancarTic();
   if (r.cerrada) {
-    DR.toast('Muestra ' + r.cerrada.numero + ' guardada. Sigue la siguiente.');
-    BIM.subirPendientes(true).then(function () { BIM.pintarCab(); BIM.pintarLista(); });
+    if (r.porPaso) {
+      var estP = BIM.stats(st)[r.accion.id], nP = estP ? estP.n : 1;
+      DR.toast('Paso guardado (' + TOP.ms(ms) + ') · llevas ' + BIM.nTxt(nP) + '.');
+    } else DR.toast('Muestra ' + r.cerrada.numero + ' guardada. Sigue la siguiente.');
+    BIM.subirPendientes(true).then(function () { BIM.pintarCab(); BIM.pintarActual(); BIM.pintarLista(); });
   } else if (r.cambioMano) DR.toast(BIM.manoTxt(r.termino) + ' completa: sigue la ' + BIM.manoTxt(st.mano).toLowerCase() + '.', 'info');
 };
 
@@ -664,7 +778,7 @@ BIM.avanzar = function (st, mano, aid, notaCierre) {
   return r;
 };
 
-/** Guarda el tiempo de la acción corriendo y avanza esa mano. */
+/** Guarda el tiempo de la acción corriendo y avanza esa mano (o guarda al instante si está en modo Por paso). */
 BIM.registrar = function (st, ms) {
   var c = st.corriendo, a = TOP.accion(c.accion_id) || { id: c.accion_id, tipo: 'O', descripcion: '' };
   if (!st.muestra) st.muestra = BIM.nuevaMuestra(st);
@@ -674,6 +788,10 @@ BIM.registrar = function (st, ms) {
   st.ultimo = { accion_id: a.id, ms: ms, mano: c.mano };
   st.ultCerrada = null;
   st.corriendo = null; BIM._t0 = null; BIM._run = null;
+  if (BIM.modoPaso()) {
+    st.ptr[c.mano] = a.id;
+    return { cerrada: BIM.cerrarMuestra(st, 'Por paso'), cambioMano: false, termino: null, accion: a, porPaso: true };
+  }
   var r = BIM.avanzar(st, c.mano, a.id, '');
   r.accion = a;
   return r;
@@ -733,17 +851,40 @@ BIM.saltar = function () {
   } else if (r.cambioMano) DR.toast(BIM.manoTxt(r.termino) + ' completa: sigue la ' + BIM.manoTxt(st.mano).toLowerCase() + '.', 'info');
 };
 
-/** Deshacer: cancela la acción en curso; si no, quita el último tiempo (aunque la muestra se haya cerrado con ese toque). */
+/** En modo Por paso: pasa al siguiente paso de la lista sin cerrar nada ni medir (y si termina la mano, ofrece la otra). */
+BIM.siguientePaso = function () {
+  var st = BIM.st;
+  if (BIM._conf) return;
+  if (st.corriendo) { DR.toast('Toca FIN (o Deshacer) antes de cambiar de paso.', 'info'); return; }
+  var fam = BIM.fam(st.herr), l = BIM.lista(fam, st.mano), a = BIM.actual(st, st.mano);
+  if (!a || !l.length) return;
+  var i = BIM.indice(l, a.id);
+  if (i >= 0 && i < l.length - 1) {
+    st.ptr[st.mano] = l[i + 1].id;
+  } else {
+    var otra = BIM.otra(st.mano), lo = BIM.lista(fam, otra);
+    if (lo.length) { st.mano = otra; st.ptr[otra] = lo[0].id; }
+    else st.ptr[st.mano] = l[0].id;
+  }
+  DR.vibrar(10);
+  BIM.guardar(st);
+  BIM.refrescar();
+  var sig = BIM.actual(st, st.mano), est = sig ? BIM.stats(st)[sig.id] : null;
+  if (sig) DR.toast(BIM.manoCorta(st.mano) + ' · Paso ' + (BIM.indice(BIM.lista(fam, st.mano), sig.id) + 1) + ' (' + BIM.nTxt(est ? est.n : 0) + ').', 'info');
+};
+
+/** Deshacer: cancela la acción en curso; si no, quita el último tiempo (aunque la muestra se haya cerrado o subido). */
 BIM.deshacer = function () {
   var st = BIM.st;
   if (BIM._conf) return;
   if (st.corriendo) { BIM.cancelarPaso(st); DR.toast('Acción cancelada: no se guardó.', 'info'); return; }
+  var idReabierta = null;
   if (!(st.muestra && st.muestra.tiempos.length)) {
     var m = st.ultCerrada;
     if (!m || m.herramienta !== st.herr || (m.tiempos || []).some(function (t) { return !t.accion_id; })) {
-      DR.toast('Nada que deshacer. Si una muestra cerrada estuvo mal, usa «Descartar última muestra».', 'info'); return;
+      DR.toast('Nada que deshacer. Si un registro anterior estuvo mal, usa «Descartar último» o «Corregir tiempos».', 'info'); return;
     }
-    // Se reabre la última muestra (mismo id): al cerrarla otra vez se vuelve a subir y reemplaza a la anterior.
+    idReabierta = m.id;
     BIM.ponerCola(m.evaluacion_id, BIM.cola(m.evaluacion_id).filter(function (x) { return x.id !== m.id; }));
     delete m.fin; delete m.estado; delete m.nota; delete m._error;
     st.muestra = m; st.ultCerrada = null;
@@ -756,7 +897,26 @@ BIM.deshacer = function () {
   st.mano = quit.mano;
   st.ptr[quit.mano] = quit.accion_id;
   st.ultimo = null;
-  BIM.guardar(st);
+  // Si el registro quedó sin ningún tiempo (p. ej. en modo Por paso), se limpia y si ya había subido al servidor se descarta.
+  if (!st.muestra.tiempos.length) {
+    var idBorrar = idReabierta || st.muestra.id;
+    st.muestra = null;
+    BIM.guardar(st);
+    var yaSubida = ((EVAL.d && EVAL.d.bimMuestras) || []).some(function (x) { return x.id === idBorrar && !x.descartada; });
+    if (yaSubida) {
+      BIM.descartar(idBorrar, true, function () { BIM.refrescar(); });
+      return;
+    }
+    // Si justo se estaba subiendo, al terminar la subida se descarta en el servidor (no queda guardado lo deshecho).
+    if (BIM._subiendo) {
+      BIM._subiendo.then(function () {
+        var subio = ((EVAL.d && EVAL.d.bimMuestras) || []).some(function (x) { return x.id === idBorrar && !x.descartada; });
+        if (subio) BIM.descartar(idBorrar, true, function () { BIM.refrescar(); });
+      });
+    }
+  } else {
+    BIM.guardar(st);
+  }
   BIM.refrescar();
   DR.toast('Se quitó el último tiempo (' + TOP.ms(quit.ms) + ').', 'info');
 };
@@ -973,19 +1133,127 @@ BIM.guardarCorreccion = function (f, ts) {
   });
 };
 
+/* ------------------------------------------------ Avance (conteo de tiempos por paso) */
+BIM.herramientasAvance = function () {
+  var hs = [], vistos = {};
+  var poner = function (k) { if (k && !vistos[k]) { vistos[k] = true; hs.push(k); } };
+  ((EVAL.ev && EVAL.ev.herramientas) || []).forEach(poner);
+  BIM.todas().forEach(function (m) { if (!m.descartada) poner(m.herramienta); });
+  if (!hs.length) poner(BIM.st ? BIM.st.herr : 'TIJERA');
+  return hs;
+};
+
+BIM.pintarAvance = function (c) {
+  BIM.soltarWake();
+  var st = BIM.st, edita = BIM.edita(), hs = BIM.herramientasAvance();
+  if (!BIM.herrAvance || hs.indexOf(BIM.herrAvance) < 0) BIM.herrAvance = (st && hs.indexOf(st.herr) > -1) ? st.herr : hs[0];
+  var herr = BIM.herrAvance, fam = BIM.fam(herr), s = BIM.statsPorHerr(herr);
+  var lI = BIM.lista(fam, 'I'), lD = BIM.lista(fam, 'D'), todos = lI.concat(lD);
+  var enLista = {};
+  todos.forEach(function (a) { enLista[a.id] = true; });
+  var fueraIds = Object.keys(s).filter(function (id) { return !enLista[id]; });
+  var totTiempos = Object.keys(s).reduce(function (ac, id) { return ac + (s[id].n || 0); }, 0);
+  var conTiempo = todos.filter(function (a) { return s[a.id] && s[a.id].n > 0; }).length;
+  var ns = todos.map(function (a) { return (s[a.id] && s[a.id].n) || 0; });
+  var minN = ns.length ? Math.min.apply(null, ns) : 0, maxN = ns.length ? Math.max.apply(null, ns) : 0;
+  var topeBarra = Math.max(maxN, 5), pend = BIM.pendientes();
+
+  var cabHerr = hs.length > 1 ? '<div class="bim-herrs" style="margin-top:10px">' + hs.map(function (k) {
+    var sk = BIM.statsPorHerr(k), nk = Object.keys(sk).reduce(function (ac, id) { return ac + (sk[id].n || 0); }, 0);
+    return '<button type="button" class="bim-herr' + (k === herr ? ' activo' : '') + '" data-avherr="' + DR.esc(k) + '">' + TOP.icoHerr(k) +
+      '<b>' + DR.esc(TOP.herrTxt(k)) + '</b><small>' + BIM.nTxt(nk) + '</small></button>';
+  }).join('') + '</div>' : '<div class="bim-herr-uno" style="margin-top:8px">' + TOP.icoHerr(herr) + '<b>' + DR.esc(TOP.herrTxt(herr)) + '</b></div>';
+
+  if (!todos.length && !fueraIds.length) {
+    c.innerHTML = '<section class="panel entra"><h2>Avance por paso</h2>' + cabHerr +
+      '<div class="vacio">Aún no hay pasos en la Lista del día para ' + DR.esc(TOP.herrTxt(herr)) + '.</div>' +
+      (edita ? '<div class="acciones"><button type="button" class="btn verde" id="avIrLista">Armar lista del día</button></div>' : '') + '</section>';
+    DR.entrarPaneles('#' + (c.id || 'bimCuerpo'));
+    DR.$$('[data-avherr]', c).forEach(function (b) { b.onclick = function () { BIM.herrAvance = b.getAttribute('data-avherr'); BIM.pintarAvance(c); }; });
+    if (DR.$('#avIrLista')) DR.$('#avIrLista').onclick = function () { BIM.famLista = fam; BIM.seg = 'lista'; BIM.pintar(BIM.cont); };
+    return;
+  }
+
+  var pintarCol = function (mano) {
+    var l = mano === 'I' ? lI : lD;
+    var nMano = l.reduce(function (ac, a) { return ac + ((s[a.id] && s[a.id].n) || 0); }, 0);
+    return '<div class="bim-dia-col"><div class="bim-dia-tit">' + DR.esc(BIM.manoTxt(mano)) + ' <small>' + l.length + ' pasos · ' + BIM.nTxt(nMano) + '</small></div>' +
+      (l.length ? l.map(function (a, i) {
+        var x = s[a.id], n = x ? x.n : 0, pct = Math.min(100, Math.round(n / topeBarra * 100));
+        var cls = n >= 5 ? 'ok' : (n > 0 ? 'con' : 'cero');
+        return '<div class="bim-av-item ' + cls + '"' + (edita ? ' data-avmedir="' + mano + '|' + a.id + '" role="button" tabindex="0"' : '') + '>' +
+          '<div class="bim-av-top"><span class="bim-paso-n' + (n ? ' ok' : '') + '">' + (i + 1) + '</span>' +
+          '<div class="bim-av-desc">' + BIM.sim(a.tipo) + '<span>' + DR.esc(a.descripcion) + '</span></div>' +
+          '<span class="bim-n-pill ' + cls + '">' + BIM.nTxt(n) + '</span></div>' +
+          '<div class="bim-av-pista"><span style="width:' + pct + '%"></span></div>' +
+          '<div class="bim-av-meta">' + (x ? '<span>Prom. <b>' + TOP.ms(x.prom) + '</b> · últ. ' + TOP.ms(x.ult) +
+            (n > 1 ? ' · ' + TOP.ms(x.min) + '–' + TOP.ms(x.max) : '') + '</span>' : '<span>Sin tiempos registrados aún</span>') +
+            (edita ? '<em class="bim-av-ir">Medir ›</em>' : '') + '</div></div>';
+      }).join('') : '<div class="vacio">Sin pasos configurados en esta mano.</div>') + '</div>';
+  };
+
+  var htmlFuera = '';
+  if (fueraIds.length) {
+    htmlFuera = '<div class="top-sub-tit" style="margin-top:14px">Acciones medidas fuera de la lista actual</div><div class="bim-lista">' +
+      fueraIds.map(function (id) {
+        var acc = TOP.accion(Number(id)) || { id: Number(id), mano: 'D', tipo: 'O', descripcion: 'Acción ' + id }, x = s[id];
+        return '<div class="bim-av-item con"><div class="bim-av-top"><span class="pill gris">' + BIM.manoCorta(acc.mano) + '</span>' +
+          '<div class="bim-av-desc">' + BIM.sim(acc.tipo) + '<span>' + DR.esc(acc.descripcion) + '</span></div>' +
+          '<span class="bim-n-pill con">' + BIM.nTxt(x.n) + '</span></div>' +
+          '<div class="bim-av-meta"><span>Prom. <b>' + TOP.ms(x.prom) + '</b> · últ. ' + TOP.ms(x.ult) + '</span></div></div>';
+      }).join('') + '</div>';
+  }
+
+  var faltan = todos.length - conTiempo;
+  c.innerHTML = '<section class="panel entra"><h2>¿Cuántos tiempos llevo por paso?</h2>' +
+    '<div class="sub">Conteo en tiempo real de ' + DR.esc(EVAL.ev.podador || 'este podador') + ' (incluye lo ya subido' +
+      (pend ? ' y ' + pend + ' pendiente(s) de señal' : '') + ').' + (edita ? ' Toca cualquier paso para ir directo a cronometrarlo.' : '') + '</div>' +
+    cabHerr +
+    '<div class="kpis" style="margin-top:10px">' +
+      UI.kpi('Tiempos tomados', totTiempos, 'con ' + TOP.herrTxt(herr), '#76B729') +
+      UI.kpi('Pasos medidos', conTiempo + ' / ' + todos.length, faltan ? faltan + (faltan === 1 ? ' paso en 0 tiempos' : ' pasos en 0 tiempos') : 'todos tienen tiempos', '#0097CE') +
+      UI.kpi('Rango por paso', todos.length ? (minN === maxN ? String(minN) : minN + ' – ' + maxN) : '—', 'mín. y máx. de tiempos', '#EF7C3B') +
+    '</div>' +
+    '<div class="bim-dia">' + pintarCol('I') + pintarCol('D') + '</div>' +
+    htmlFuera +
+    '</section>';
+  DR.entrarPaneles('#' + (c.id || 'bimCuerpo'));
+
+  DR.$$('[data-avherr]', c).forEach(function (b) { b.onclick = function () { BIM.herrAvance = b.getAttribute('data-avherr'); BIM.pintarAvance(c); }; });
+  if (edita) {
+    DR.$$('[data-avmedir]', c).forEach(function (el) {
+      el.onclick = function () {
+        if (st.corriendo) { DR.toast('Hay un cronómetro corriendo en Tomar: termínalo primero.', 'info'); BIM.seg = 'tomar'; BIM.pintar(BIM.cont); return; }
+        var p = el.getAttribute('data-avmedir').split('|'), mano = p[0], id = Number(p[1]);
+        if (st.herr !== herr) {
+          if (st.muestra && st.muestra.tiempos.length) { BIM.cerrarMuestra(st, 'Cambio de herramienta'); BIM.subirPendientes(true); }
+          st.muestra = null; st.herr = herr; st.ptr = {};
+        }
+        st.mano = mano;
+        st.ptr[mano] = id;
+        BIM.guardar(st);
+        BIM.seg = 'tomar';
+        BIM.pintar(BIM.cont);
+      };
+    });
+  }
+};
+
 /* ------------------------------------------------ Lista del día */
 BIM.pintarListaDia = function (c) {
   BIM.soltarWake();
   var fams = BIM.familias(), edita = BIM.edita(), st = BIM.st;
   if (fams.indexOf(BIM.famLista) < 0) BIM.famLista = BIM.fam(st.herr);
   if (fams.indexOf(BIM.famLista) < 0) BIM.famLista = fams[0];
-  var fam = BIM.famLista, vacia = !BIM.filasLista().length;
+  var fam = BIM.famLista, vacia = !BIM.filasLista().length, sFam = BIM.statsPorFam(fam);
   var medida = st.muestra && st.muestra.tiempos.length && BIM.fam(st.herr) === fam;
   var col = function (mano) {
     var l = BIM.lista(fam, mano);
     return '<div class="bim-dia-col"><div class="bim-dia-tit">' + DR.esc(BIM.manoTxt(mano)) + ' <small>' + l.length + '</small></div>' +
       (l.map(function (a, i) {
-        return '<div class="bim-ped"><span class="bim-paso-n">' + (i + 1) + '</span><div class="bim-ped-txt"><div>' + BIM.sim(a.tipo) + '<span>' + DR.esc(a.descripcion) + '</span></div></div>' +
+        var nA = (sFam[a.id] && sFam[a.id].n) || 0;
+        return '<div class="bim-ped"><span class="bim-paso-n">' + (i + 1) + '</span><div class="bim-ped-txt"><div>' + BIM.sim(a.tipo) + '<span>' + DR.esc(a.descripcion) + '</span></div>' +
+          '<small>' + (nA ? BIM.nTxt(nA) + ' registrados · prom. ' + TOP.ms(sFam[a.id].prom) : '0 tiempos aún') + '</small></div>' +
           (edita ? '<div class="bim-ped-acc"><button type="button" class="btn mini sec" data-lmov="' + mano + '|' + a.id + '|-1"' + (i === 0 ? ' disabled' : '') + ' aria-label="Subir">↑</button>' +
             '<button type="button" class="btn mini sec" data-lmov="' + mano + '|' + a.id + '|1"' + (i === l.length - 1 ? ' disabled' : '') + ' aria-label="Bajar">↓</button>' +
             '<button type="button" class="btn mini sec" data-ledit="' + a.id + '">Editar</button>' +

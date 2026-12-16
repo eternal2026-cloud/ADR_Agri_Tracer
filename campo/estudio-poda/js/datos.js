@@ -311,7 +311,8 @@ TOP.porEvaluaciones = function (tabla, ids) {
   var tandas = [];
   for (var i = 0; i < ids.length; i += 120) tandas.push(ids.slice(i, i + 120));
   var PAG = 1000;
-  var orden = { poda_encuestas: ['evaluacion_id'], poda_bim_muestras: ['id'], poda_bim_tiempos: ['muestra_id', 'id'] }[tabla] || ['id'];
+  var orden = { poda_encuestas: ['evaluacion_id'], poda_bim_muestras: ['id'], poda_bim_tiempos: ['muestra_id', 'id'],
+    poda_bim_lista: ['evaluacion_id', 'familia', 'mano', 'orden'] }[tabla] || ['id'];
   var tanda = function (t) {
     var filas = [];
     var pagina = function (desde) {
@@ -339,8 +340,9 @@ TOP.cargarDatos = function (f) {
     if (r[1].error) throw new Error(r[1].error.message);
     var evals = r[1].data, ids = evals.map(function (e) { return e.id; });
     return Promise.all([TOP.porEvaluaciones('poda_tiempos', ids), TOP.porEvaluaciones('poda_reba', ids), TOP.porEvaluaciones('poda_encuestas', ids),
-      TOP.porEvaluaciones('poda_bim_muestras', ids), TOP.porEvaluaciones('poda_bim_tiempos', ids)]).then(function (d) {
-      return { evals: evals, tiempos: d[0], reba: d[1], enc: d[2], muestras: d[3], bimt: d[4], filtro: f };
+      TOP.porEvaluaciones('poda_bim_muestras', ids), TOP.porEvaluaciones('poda_bim_tiempos', ids),
+      TOP.porEvaluaciones('poda_bim_lista', ids).catch(function () { return []; })]).then(function (d) {
+      return { evals: evals, tiempos: d[0], reba: d[1], enc: d[2], muestras: d[3], bimt: d[4], bimLista: d[5], filtro: f };
     });
   });
 };
@@ -368,7 +370,7 @@ TOP.filtrarDatos = function (D, f) {
   var ids = {};
   evals.forEach(function (e) { ids[e.id] = true; });
   var de = function (l) { return (l || []).filter(function (x) { return ids[x.evaluacion_id]; }); };
-  return { evals: evals, tiempos: de(D.tiempos), reba: de(D.reba), enc: de(D.enc), muestras: de(D.muestras), bimt: de(D.bimt), filtro: f };
+  return { evals: evals, tiempos: de(D.tiempos), reba: de(D.reba), enc: de(D.enc), muestras: de(D.muestras), bimt: de(D.bimt), bimLista: de(D.bimLista), filtro: f };
 };
 
 /* ------------------------------------------------ análisis (Resumen y reportes) */
@@ -486,7 +488,7 @@ TOP.analizar = function (D) {
   lista.forEach(function (c) { if (c.rebaNivel !== null) A.reba.nivelesCos[c.rebaNivel]++; });
 
   // Bimanual (bim-resumen.js): por herramienta, por muestra y general.
-  A.bim = BIMRES.calcular(D.muestras || [], D.bimt || [], D.evals);
+  A.bim = BIMRES.calcular(D.muestras || [], D.bimt || [], D.evals, null, D.bimLista);
   A.kpi = {
     prod: TOP.prom(lista.map(function (c) { return c.prod; })), espera: TOP.prom(lista.map(function (c) { return c.espera; })),
     reba: TOP.prom(lista.map(function (c) { return c.rebaProm; })),

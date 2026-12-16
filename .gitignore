@@ -8,3 +8,4 @@ JSON/
 *.iam.gserviceaccount.json
 don-ricardo-*.json
 supabase/.temp/
+COORDINACION_CLAUDE_GEMINI.md

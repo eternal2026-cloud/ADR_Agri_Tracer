@@ -50,16 +50,18 @@ BIMRES.desc = function (t) {
 };
 
 /**
- * calcular(muestras, tiempos, evals, herramienta?)
+ * calcular(muestras, tiempos, evals, herramienta?, lista?)
  * Sin herramienta: { herramientas, porHerramienta: { K: resultado }, nMuestras, nDescartadas }.
  * Con herramienta: { herramienta, manos: { I: [acción], D: [acción] }, nFilas, val, porMuestra, general, resumenTipos,
- *   muestras, tomas, nMuestras, nTomas }. Cada acción: { k, n, mano, desc, tipo, M (estadística por muestra), S, G, F }.
+ *   muestras, tomas, nMuestras, nTomas, nTiempos, nAcciones, nConTiempo }.
+ * Si hay una sola evaluación y se pasa `lista` (poda_bim_lista), incluye también los pasos de su Lista del día
+ * que aún llevan 0 tiempos medidos, para que el auxiliar vea el avance completo sin alterar los promedios.
  */
-BIMRES.calcular = function (muestras, tiempos, evals, herramienta) {
+BIMRES.calcular = function (muestras, tiempos, evals, herramienta, lista) {
   muestras = muestras || []; tiempos = tiempos || [];
   if (typeof herramienta !== 'string' || !herramienta) {
     var hs = BIMRES.herramientas(muestras), por = {};
-    hs.forEach(function (h) { por[h] = BIMRES.calcular(muestras, tiempos, evals, h); });
+    hs.forEach(function (h) { por[h] = BIMRES.calcular(muestras, tiempos, evals, h, lista); });
     return { herramientas: hs, porHerramienta: por, nMuestras: muestras.filter(function (m) { return !m.descartada; }).length,
       nDescartadas: muestras.filter(function (m) { return m.descartada; }).length };
   }
@@ -69,20 +71,35 @@ BIMRES.calcular = function (muestras, tiempos, evals, herramienta) {
   ms.forEach(function (m) { porId[m.id] = m; });
   var ts = BIMRES.dedup(tiempos.filter(function (t) { return porId[t.muestra_id]; }));
 
-  // Acciones de cada mano: las medidas. Texto y tipo: la copia guardada al medir (vale la última).
-  var info = {}, n0 = 0;
+  // Acciones de cada mano: si es una sola evaluación con Lista del día, se siembra primero ese orden (incluye n = 0).
+  var info = {}, n0 = 0, fam = TOP.familia(herramienta);
+  if (evals && evals.length === 1 && evals[0] && Array.isArray(lista) && lista.length) {
+    lista.filter(function (f) { return f.evaluacion_id === evals[0].id && f.familia === fam && (f.mano === 'I' || f.mano === 'D'); })
+      .sort(function (a, b) { return a.orden - b.orden; })
+      .forEach(function (f) {
+        var acc = TOP.accion ? TOP.accion(f.accion_id) : null, k = 'a' + f.accion_id;
+        if (!info[k]) info[k] = { k: k, accion_id: f.accion_id, mano: f.mano, desc: acc ? acc.descripcion : ('Acción ' + f.accion_id),
+          tipo: (acc && acc.tipo) || 'O', ordenLista: f.orden, ordenes: [], primera: n0++ };
+      });
+  }
+  // Las medidas completan o actualizan el texto y tipo con la copia guardada al medir (vale la última).
   ts.forEach(function (t) {
     var k = BIMRES.clave(t), a = info[k];
-    if (!a) a = info[k] = { k: k, mano: t.mano, desc: '', tipo: '', ordenes: [], primera: n0++ };
+    if (!a) a = info[k] = { k: k, accion_id: t.accion_id || null, mano: t.mano, desc: '', tipo: '', ordenLista: null, ordenes: [], primera: n0++ };
     a.desc = BIMRES.desc(t) || a.desc;
     if (t.tipo) a.tipo = t.tipo;
     if (t.orden) a.ordenes.push(t.orden);
   });
-  // Orden de cada mano: el puesto promedio en la lista del día (y el orden en que apareció).
+  // Orden de cada mano: primero la Lista del día (si aplica); luego el puesto promedio en que se midió.
   var manos = { I: [], D: [] };
   Object.keys(info).forEach(function (k) { var a = info[k]; a.ordenProm = a.ordenes.length ? TOP.prom(a.ordenes) : 999; manos[a.mano].push(a); });
   ['I', 'D'].forEach(function (h) {
-    manos[h].sort(function (a, b) { return a.ordenProm - b.ordenProm || a.primera - b.primera; });
+    manos[h].sort(function (a, b) {
+      var la = a.ordenLista !== null && a.ordenLista !== undefined, lb = b.ordenLista !== null && b.ordenLista !== undefined;
+      if (la && lb) return a.ordenLista - b.ordenLista;
+      if (la !== lb) return la ? -1 : 1;
+      return a.ordenProm - b.ordenProm || a.primera - b.primera;
+    });
     manos[h].forEach(function (a, i) { a.n = i + 1; });
   });
 
@@ -95,8 +112,13 @@ BIMRES.calcular = function (muestras, tiempos, evals, herramienta) {
   var totM = { I: 0, D: 0 };
   ['I', 'D'].forEach(function (h) { manos[h].forEach(function (a) { a.M = TOP.estadistica(valores(a.k)); if (a.M.n) totM[h] += a.M.prom; }); });
   var sumas = ms.map(function (m) {
-    var s = { m: m, I: 0, D: 0, n: 0 };
-    ['I', 'D'].forEach(function (h) { manos[h].forEach(function (a) { var x = (val[a.k] || {})[m.id]; if (x !== undefined) { s[h] += x; s.n++; } }); });
+    var s = { m: m, I: 0, D: 0, n: 0, nI: 0, nD: 0, unica: null };
+    ['I', 'D'].forEach(function (h) {
+      manos[h].forEach(function (a) {
+        var x = (val[a.k] || {})[m.id];
+        if (x !== undefined) { s[h] += x; s.n++; s['n' + h]++; if (s.n === 1) s.unica = { mano: h, n: a.n, desc: a.desc, seg: x }; else s.unica = null; }
+      });
+    });
     s.ciclo = Math.max(s.I, s.D);
     return s;
   });
@@ -135,8 +157,11 @@ BIMRES.calcular = function (muestras, tiempos, evals, herramienta) {
   var general = { total: totG, nTomas: N, muestrasPorToma: N ? ms.length / N : null };
   general.tipos = BIMRES.tipos(manos, function (a) { return a.G === null ? 0 : a.G; });
 
+  var nAcciones = manos.I.length + manos.D.length;
+  var nConTiempo = manos.I.concat(manos.D).filter(function (a) { return a.M && a.M.n > 0; }).length;
   return { herramienta: herramienta, manos: manos, nFilas: Math.max(manos.I.length, manos.D.length), val: val, muestras: ms, tomas: tomas,
-    nMuestras: ms.length, nCompletas: ms.length, nTomas: N, porMuestra: porMuestra, general: general, resumenTipos: porMuestra.tipos };
+    nMuestras: ms.length, nCompletas: ms.length, nTomas: N, nTiempos: ts.length, nAcciones: nAcciones, nConTiempo: nConTiempo,
+    porMuestra: porMuestra, general: general, resumenTipos: porMuestra.tipos };
 };
 
 /** Conteo y segundos por tipo (O/T/D/S) de cada mano. seg(acción) → segundos. */
@@ -162,12 +187,19 @@ BIMRES.tipos = function (manos, seg) {
 /* ------------------------------------------------ pantalla */
 BIMRES.datos = function (D) {
   D = D || {};
-  return { muestras: D.muestras || D.bimMuestras || [], bimt: D.bimt || D.bimTiempos || [], evals: D.evals || D.evaluaciones || [] };
+  return { muestras: D.muestras || D.bimMuestras || [], bimt: D.bimt || D.bimTiempos || [], evals: D.evals || D.evaluaciones || [],
+    lista: D.lista || D.bimLista || [] };
 };
 
 BIMRES.pintar = function (cont, D) {
   if (!cont) return;
   var X = BIMRES.datos(D), hs = BIMRES.herramientas(X.muestras, true);
+  if (X.evals.length === 1 && X.evals[0] && X.lista.length) {
+    ((X.evals[0].herramientas) || []).forEach(function (hk) {
+      var fam = TOP.familia(hk);
+      if (hs.indexOf(hk) < 0 && X.lista.some(function (f) { return f.evaluacion_id === X.evals[0].id && f.familia === fam; })) hs.push(hk);
+    });
+  }
   // Dentro de un panel ajeno (Resumen general: título y botones Excel ya puestos): sin panel propio.
   var dentro = !!(cont.closest && cont.closest('section.panel'));
   var abre = function (cls, tit) { return dentro ? '<div class="' + cls + '">' + (tit ? '<div class="top-sub-tit">' + tit + '</div>' : '') : '<section class="panel entra ' + cls + '">' + (tit ? '<h2>' + tit + '</h2>' : ''); };
@@ -178,11 +210,12 @@ BIMRES.pintar = function (cont, D) {
     return;
   }
   if (hs.indexOf(BIMRES.herr) < 0) BIMRES.herr = hs[0];
-  var R = BIMRES.calcular(X.muestras, X.bimt, X.evals, BIMRES.herr), gen = BIMRES.modo === 'general';
+  var R = BIMRES.calcular(X.muestras, X.bimt, X.evals, BIMRES.herr, X.lista), gen = BIMRES.modo === 'general';
   var desc = X.muestras.filter(function (m) { return m.descartada && m.herramienta === BIMRES.herr; });
   var h = abre('bim-res', dentro ? '' : 'Diagrama bimanual') + '<div class="sub">' +
-      (gen ? 'General: segundos por toma de datos (Σ de las muestras de cada toma ÷ n.° de tomas).' : 'Por muestra: promedio de cada acción de cada mano en las muestras válidas.') +
-      ' Solo cuentan las muestras no descartadas.</div>' +
+      (gen ? 'General: segundos por toma de datos (Σ de las muestras de cada toma ÷ n.° de tomas).' :
+        'Por muestra: cada paso promedia únicamente los tiempos en que fue medido (los pasos no incluidos en un registro no quedan vacíos ni en cero). El total por mano suma el promedio T̄ de sus pasos.') +
+      ' Solo cuentan los registros no descartados.</div>' +
     (hs.length > 1 ? '<div class="opciones bim-res-herr">' + hs.map(function (k) {
       return '<button type="button" class="opcion' + (k === BIMRES.herr ? ' activa' : '') + '" data-resherr="' + DR.esc(k) + '">' + DR.esc(TOP.herrTxt(k)) + '</button>';
     }).join('') + '</div>' : '<div class="bim-herr-uno">' + TOP.icoHerr(BIMRES.herr) + '<b>' + DR.esc(TOP.herrTxt(BIMRES.herr)) + '</b></div>') +
@@ -190,28 +223,42 @@ BIMRES.pintar = function (cont, D) {
       return '<button type="button" class="opcion' + (BIMRES.modo === o[0] ? ' activa' : '') + '" data-resmodo="' + o[0] + '">' + o[1] + '</button>';
     }).join('') + '</div>' +
     '<div class="kpis">' +
-      UI.kpi('Muestras', R.nMuestras, desc.length ? desc.length + ' descartadas' : 'válidas', '#76B729') +
-      UI.kpi('Tomas', R.nTomas, R.general.muestrasPorToma ? BIMRES.s3(R.general.muestrasPorToma).replace(/\.?0+$/, '') + ' muestras por toma' : '', '#0097CE') +
+      UI.kpi('Tiempos medidos', R.nTiempos, R.nAcciones ? R.nConTiempo + ' de ' + R.nAcciones + ' pasos con tiempos' : 'sin pasos', '#76B729') +
+      UI.kpi('Registros', R.nMuestras, (desc.length ? desc.length + ' descartados' : 'válidos') + (R.nTomas ? ' · ' + R.nTomas + (R.nTomas === 1 ? ' toma' : ' tomas') : ''), '#0097CE') +
       (gen ? UI.kpi('Seg. por toma', BIMRES.s3(Math.max(R.general.total.I, R.general.total.D)) + '<small>s</small>', 'Izq ' + BIMRES.s3(R.general.total.I) + ' · Der ' + BIMRES.s3(R.general.total.D), '#EF7C3B') :
         UI.kpi('Ciclo promedio', R.porMuestra.ciclo.T.n ? BIMRES.s3(R.porMuestra.ciclo.T.prom) + '<small>s</small>' : '—',
-          R.porMuestra.ciclo.T.n ? 'Mano más larga · Izq ' + BIMRES.s3(R.porMuestra.ciclo.I.prom) + ' · Der ' + BIMRES.s3(R.porMuestra.ciclo.D.prom) : 'Sin muestras', '#EF7C3B')) +
+          R.porMuestra.ciclo.T.n ? 'Σ T̄ mano más larga · Izq ' + BIMRES.s3(R.porMuestra.ciclo.I.prom) + ' · Der ' + BIMRES.s3(R.porMuestra.ciclo.D.prom) : 'Sin tiempos', '#EF7C3B')) +
     '</div>' +
     BIMRES.tablaDiagrama(R, gen) + BIMRES.tablaTipos(gen ? R.general.tipos : R.porMuestra.tipos) +
     (dentro ? '' : '<div class="acciones" style="margin-top:12px"><button type="button" class="btn sec chico" data-bimxl="muestra">Excel · Por muestra</button>' +
       '<button type="button" class="btn sec chico" data-bimxl="general">Excel · General</button></div>') + cierra;
 
-  // Lista de muestras (tocar una abre su diagrama).
+  // Lista de muestras / registros (tocar uno abre su detalle exacto).
   var todas = X.muestras.filter(function (m) { return m.herramienta === BIMRES.herr; }).sort(function (a, b) { return (a.sesion - b.sesion) || (a.numero - b.numero); });
   var sum = {};
   R.porMuestra.muestras.forEach(function (s) { sum[s.m.id] = s; });
   var codigo = function (id) { var e = X.evals.filter(function (x) { return x.id === id; })[0]; return e ? e.codigo : ''; };
-  h += abre('bim-res-muestras', 'Muestras') + '<div class="sub">' + todas.length + ' muestra(s) con ' + DR.esc(TOP.herrTxt(BIMRES.herr)) + ' · toca una para ver su diagrama</div>' +
+  var resumenMuestra = function (s) {
+    if (!s || !s.n) return '';
+    if (s.unica) return (s.unica.mano === 'I' ? 'Izq' : 'Der') + ' P' + s.unica.n + ' · ' + BIMRES.s3(s.unica.seg) + ' s';
+    if (s.nI && !s.nD) return 'Izq ' + BIMRES.s3(s.I) + ' s (' + s.nI + ' p.)';
+    if (s.nD && !s.nI) return 'Der ' + BIMRES.s3(s.D) + ' s (' + s.nD + ' p.)';
+    return 'Izq ' + BIMRES.s3(s.I) + ' · Der ' + BIMRES.s3(s.D) + ' s';
+  };
+  var subMuestra = function (m, s) {
+    var base = (m.descartada ? 'Descartada' : 'Válida');
+    if (s && s.unica) base += ' · 1 paso (' + DR.recortar(s.unica.desc, 34) + ')';
+    else if (s && s.n) base += ' · ' + s.n + ' pasos medidos';
+    if (m.nota && (!s || !s.unica || m.nota !== 'Por paso')) base += ' · ' + m.nota;
+    return DR.esc(base);
+  };
+  h += abre('bim-res-muestras', 'Registros guardados (' + todas.length + ')') + '<div class="sub">Con ' + DR.esc(TOP.herrTxt(BIMRES.herr)) + ' · cada registro guarda solo los pasos cronometrados en él (toca uno para ver su detalle)</div>' +
     '<div class="bim-muestras">' + todas.map(function (m) {
       var s = sum[m.id];
       return '<div class="bim-muestra' + (m.descartada ? ' descartada' : '') + '"><button type="button" class="bim-muestra-btn" data-vermuestra="' + m.id + '">' +
         '<b>' + (X.evals.length > 1 ? DR.esc(codigo(m.evaluacion_id)) + ' · ' : '') + 'Toma ' + (m.sesion || 1) + ' · M' + m.numero + '</b>' +
-        '<small>' + (m.descartada ? 'Descartada' : 'Válida') + (m.nota ? ' · ' + DR.esc(m.nota) : '') + '</small>' +
-        '<span>' + (s ? 'Izq ' + BIMRES.s3(s.I) + ' · Der ' + BIMRES.s3(s.D) + ' s' : '') + '</span></button>' +
+        '<small>' + subMuestra(m, s) + '</small>' +
+        '<span>' + DR.esc(resumenMuestra(s)) + '</span></button>' +
         (D && D.edita ? '<button type="button" class="btn mini sec" data-corrmuestra="' + m.id + '">Corregir</button>' +
           '<button type="button" class="btn mini sec" data-descmuestra="' + m.id + '">' + (m.descartada ? 'Restaurar' : 'Descartar') + '</button>' : '') + '</div>';
     }).join('') + '</div>' + cierra;
@@ -246,10 +293,13 @@ BIMRES.pintar = function (cont, D) {
 /** Celda de tiempo de una acción (o vacía si esa mano no tiene acción en la fila). */
 BIMRES.celdaT = function (a, gen) {
   if (!a) return '<td class="num"></td>';
-  if (gen) return '<td class="num"><b>' + BIMRES.s3(a.G) + '</b><small>' + BIMRES.s3(a.F).replace(/0+$/, '').replace(/\.$/, '') + ' veces/toma</small></td>';
   var e = a.M;
-  if (!e || !e.n) return '<td class="num">—</td>';
-  return '<td class="num"><b>' + BIMRES.s3(e.prom) + '</b><small>n ' + e.n + (e.n > 1 ? ' · ' + BIMRES.s3(e.min) + '–' + BIMRES.s3(e.max) + ' · DE ' + BIMRES.s3(e.de) : '') + '</small></td>';
+  if (gen) {
+    if (!e || !e.n) return '<td class="num"><small>0 tiempos</small></td>';
+    return '<td class="num"><b>' + BIMRES.s3(a.G) + '</b><small>' + e.n + (e.n === 1 ? ' tiempo' : ' tiempos') + ' · ' + BIMRES.s3(a.F).replace(/0+$/, '').replace(/\.$/, '') + '/toma</small></td>';
+  }
+  if (!e || !e.n) return '<td class="num"><small>0 tiempos</small></td>';
+  return '<td class="num"><b>' + BIMRES.s3(e.prom) + '</b><small>' + e.n + (e.n === 1 ? ' tiempo' : ' tiempos') + (e.n > 1 ? ' · ' + BIMRES.s3(e.min) + '–' + BIMRES.s3(e.max) + ' · DE ' + BIMRES.s3(e.de) : '') + '</small></td>';
 };
 
 /** Diagrama: cada mano con su lista y su numeración, lado a lado. */
@@ -297,8 +347,10 @@ BIMRES.verMuestra = function (m, X, D) {
       '<td class="num">' + (b && b.M.n ? BIMRES.s3(b.M.prom) : '') + '</td><td class="bim-desc">' + (b ? DR.esc(b.desc) : '') + '</td><td>' + (b ? b.n : '') + '</td></tr>';
   }
   UI.abrirHoja('<h2>Toma ' + (m.sesion || 1) + ' · Muestra ' + m.numero + '</h2><div class="sub">' + DR.esc(TOP.herrTxt(m.herramienta)) + ' · ' +
-      (m.descartada ? 'Descartada' : 'Válida') + (m.nota ? ' · ' + DR.esc(m.nota) : '') +
+      (m.descartada ? 'Descartada' : 'Válida') + ' · ' + R.nTiempos + (R.nTiempos === 1 ? ' paso guardado' : ' pasos guardados') +
+      (m.nota ? ' · ' + DR.esc(m.nota) : '') +
       (m.inicio ? ' · ' + TOP.horaSeg(m.inicio) + (m.fin ? ' → ' + TOP.horaSeg(m.fin) : '') : '') + '</div>' +
+    '<div class="ayuda-campo" style="margin-top:6px">Solo se guardan los pasos cronometrados en este registro; los demás pasos de la lista no se guardan vacíos ni en cero.</div>' +
     (interr ? '<div class="aviso alerta" style="margin-top:10px">Algún tiempo se recuperó tras recargar la página (menos preciso).</div>' : '') +
     '<div class="tabla-cont bim-tabla" style="margin-top:12px"><table><thead><tr><th>N°</th><th>Mano izquierda</th><th class="num">Izq [s]</th><th>Izq</th><th>Der</th><th class="num">Der [s]</th><th>Mano derecha</th><th>N°</th></tr></thead><tbody>' +
     filas +

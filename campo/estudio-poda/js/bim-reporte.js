@@ -61,7 +61,7 @@ BIMREP.descargar = function (modo, D) {
     wb.creator = 'Integra · Don Ricardo';
     wb.calcProperties = { fullCalcOnLoad: true };
     hs.forEach(function (h) {
-      var R = BIMRES.calcular(X.muestras, X.bimt, X.evals, h);
+      var R = BIMRES.calcular(X.muestras, X.bimt, X.evals, h, X.lista);
       var nm = BIMREP.nombreHoja(TOP.herrTxt(h)), nmMat = BIMREP.nombreHoja('Matriz ' + TOP.herrTxt(h));
       var wsD = wb.addWorksheet(nm), ref = BIMREP.matriz(wb.addWorksheet(nmMat), nmMat, R, gen, X);
       BIMREP.diagrama(wsD, R, gen, X, ref);

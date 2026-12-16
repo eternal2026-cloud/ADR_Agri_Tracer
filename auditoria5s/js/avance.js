@@ -436,7 +436,9 @@ AV.analizar = function (aud, archivo, progreso) {
     progreso('Comparando con la app…');
     return Promise.all([
       AT.rpc('fn_s5_bd', { p_cultivo: aud.cultivo_id, p_area: aud.area_id }),
-      sb.from('s5_observaciones').select('*, s5_auditorias(estado)').eq('cultivo_id', aud.cultivo_id).eq('area_id', aud.area_id).limit(3000)
+      // Solo la planta de la auditoría: cada planta numera sus observaciones desde 1 en las mismas zonas,
+      // y sin este filtro una fila «N° 3 · zona X» del Excel de PDC podía emparejar con la N° 3 de PLM.
+      sb.from('s5_observaciones').select('*, s5_auditorias(estado)').eq('cultivo_id', aud.cultivo_id).eq('area_id', aud.area_id).eq('planta', aud.planta).limit(3000)
     ]);
   }).then(function (r) {
     if (r[1].error) throw new Error(r[1].error.message);

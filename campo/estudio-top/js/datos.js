@@ -294,6 +294,20 @@ TOP.actividad = function (id) { return TOP.todas.filter(function (a) { return a.
 TOP.item = function (id) { return TOP.items.filter(function (a) { return a.id === Number(id); })[0]; };
 TOP.itemsDe = function (presentacion) { return TOP.items.filter(function (i) { return i.presentacion === presentacion; }); };
 
+/**
+ * Respuestas de estándar que valen para el material ACTUAL de cada evaluación. Si se cambió el material
+ * (p. ej. de granel a jarra) después de responder, las respuestas del otro estándar quedan en la base pero no se
+ * agrupan en Resumen ni reportes. Un ítem fuera del catálogo cargado se conserva (no hay con qué compararlo).
+ */
+TOP.cumpDelMaterial = function (cump, evals) {
+  var pres = {};
+  (evals || []).forEach(function (e) { pres[e.id] = e.presentacion; });
+  return (cump || []).filter(function (c) {
+    var it = TOP.item(c.item_id), p = pres[c.evaluacion_id];
+    return !it || !p || !it.presentacion || it.presentacion === p;
+  });
+};
+
 /** Fundos que puede usar este usuario (perfiles.fundos; vacío = todos). */
 TOP.misFundos = function () {
   var m = AT.esAdmin() || !AT.perfil ? [] : (AT.perfil.fundos || []).filter(Boolean);
@@ -348,7 +362,7 @@ TOP.cargarDatos = function (f) {
     var evals = r[1].data, ids = evals.map(function (e) { return e.id; });
     return Promise.all([TOP.porEvaluaciones('top_tiempos', ids), TOP.porEvaluaciones('top_cumplimiento', ids),
       TOP.porEvaluaciones('top_reba', ids), TOP.porEvaluaciones('top_ergonomia', ids), TOP.porEvaluaciones('top_encuestas', ids)]).then(function (d) {
-      return { evals: evals, tiempos: d[0], cump: d[1], reba: d[2], ergo: d[3], enc: d[4], filtro: f };
+      return { evals: evals, tiempos: d[0], cump: TOP.cumpDelMaterial(d[1], evals), reba: d[2], ergo: d[3], enc: d[4], filtro: f };
     });
   });
 };

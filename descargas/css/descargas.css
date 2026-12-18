@@ -1,0 +1,64 @@
+/* descargas.css — Módulo «Descargas» (sobrio: colores de módulo solo como acento fino) */
+#landing #contenido{padding-bottom:calc(32px + var(--seguro-inf))}
+#slotLogo{text-decoration:none;color:inherit}
+.vista{max-width:980px}
+
+/* Mis descargables */
+.ds-var{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 12px;border:1px solid var(--borde);border-radius:12px;background:rgba(255,255,255,.015);margin-bottom:8px;flex-wrap:wrap}
+.ds-var.activa{border-color:#1F5E79;background:#0F1A20}
+.ds-var-txt{flex:1 1 280px;min-width:0;display:flex;flex-direction:column;gap:3px;text-align:left;background:none;border:0;color:var(--texto);cursor:pointer;padding:0;font-family:var(--fuente)}
+.ds-var-txt b{font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ds-var-txt span{font-size:12.5px;color:var(--texto-3);line-height:1.4}
+.ds-var-txt:hover b{color:#7FD3F2}
+.ds-var-acc{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.btn.ds-peligro{color:#FFA3A3;border-color:#7F2E2E}
+
+/* Formulario */
+.ds-bloque{margin-bottom:16px}
+.ds-bloque > label{display:block;margin-bottom:8px}
+.ds-segs{display:inline-flex;border:1px solid var(--borde);border-radius:11px;overflow:hidden;margin-bottom:10px}
+.ds-seg{background:transparent;border:0;color:var(--texto-2);padding:9px 16px;font-size:14px;cursor:pointer;font-family:var(--fuente)}
+.ds-seg + .ds-seg{border-left:1px solid var(--borde)}
+.ds-seg.activo{background:#0F1C24;color:#7FD3F2;font-weight:600}
+.ds-fechas{margin-bottom:8px;max-width:520px}
+.ds-cab-pest{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.ds-modulos{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px}
+.ds-mod{border:1px solid var(--borde);border-left:3px solid var(--c);border-radius:12px;padding:8px 12px 10px;background:rgba(255,255,255,.012);min-width:0}
+.ds-mod.bloqueado{opacity:.6}
+.ds-check{display:flex;align-items:flex-start;gap:9px;padding:5px 0;cursor:pointer;text-transform:none;letter-spacing:0;font-size:14px;color:var(--texto-2);font-weight:400}
+.ds-check input{width:17px;height:17px;flex:0 0 17px;margin-top:2px;accent-color:#0097CE;padding:0}
+.ds-check span{line-height:1.35;min-width:0}
+.ds-check code{font-size:11.5px;color:var(--texto-3);font-family:Consolas,monospace}
+.ds-sf{font-style:normal;font-size:11px;color:#C9A27E;white-space:nowrap}
+.ds-mod-cab{border-bottom:1px solid var(--borde);padding-bottom:7px;margin-bottom:4px;color:var(--texto);font-weight:600}
+.ds-mod-cab small{margin-left:auto;color:var(--texto-3);font-weight:500;font-size:12px}
+.ds-todo{border:1px solid #1F5E79;border-radius:10px;padding:7px 12px;background:#0D2430;color:#CFEAF5}
+.ds-guardar{margin-top:18px;padding-top:14px;border-top:1px dashed var(--borde);max-width:560px}
+.ds-guardar .acciones{margin-top:10px}
+.btn[disabled]{opacity:.5;pointer-events:none}
+
+/* Filtros de fundo y planta: chips con casilla, sobrios */
+.ds-filtros{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px}
+.ds-filtro{border:1px solid var(--borde);border-radius:12px;padding:8px 12px 10px;background:rgba(255,255,255,.012);min-width:0}
+.ds-filtro-cab{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.ds-filtro-cab label{margin:0}
+.ds-filtro-cab em,.ds-cab-pest em{font-style:normal;color:var(--texto-3);font-weight:400;text-transform:none;letter-spacing:0;margin-left:4px}
+.ds-filtro .ds-filtro-cab label{font-size:13px}
+.ds-chips{display:flex;flex-wrap:wrap;gap:6px;max-height:168px;overflow:auto;padding:1px}
+.ds-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 7px;border:1px solid var(--borde);border-radius:999px;font-size:12.5px;color:var(--texto-2);cursor:pointer;text-transform:none;letter-spacing:0;font-weight:400;background:transparent;user-select:none}
+.ds-chip input{width:14px;height:14px;margin:0;padding:0;accent-color:#0097CE}
+.ds-chip:hover{border-color:#3A4A52}
+.ds-chip.on{border-color:#1F5E79;background:#0D2430;color:#CFEAF5}
+.ds-chip.fuera span{text-decoration:line-through dotted;opacity:.75}
+.ds-link{background:none;border:0;color:#7FD3F2;font-size:12.5px;cursor:pointer;padding:2px 0;font-family:var(--fuente)}
+.ds-link:hover{text-decoration:underline}
+.ds-filtro .ayuda-campo{margin-top:7px}
+
+/* Resultado */
+.ds-filas{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px 16px}
+.ds-filas div{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--borde);font-size:13.5px}
+.ds-filas span{color:var(--texto-2);font-family:Consolas,monospace;font-size:12.5px}
+
+:root[data-tema="claro"] .ds-var.activa{background:#EAF5FA}
+:root[data-tema="claro"] .ds-chip.on{background:#EAF5FA;color:#0D3A4D}
+@media (max-width:620px){ .ds-var-acc .btn.mini{flex:1 1 auto} }

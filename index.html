@@ -96,6 +96,7 @@ var ICO = {
   cliente: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 20 9.3l-3 9.2H7L4 9.3z"/><path d="M9 12.5c.8 1.2 1.8 1.8 3 1.8s2.2-.6 3-1.8"/><circle cx="9.6" cy="9.8" r=".6" fill="currentColor"/><circle cx="14.4" cy="9.8" r=".6" fill="currentColor"/></svg>',
   estrella: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3.5 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>',
   tijera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.6 8.6 20 18M8.6 15.4 20 6"/></svg>',
+  descarga: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4.5 15.5v2.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-2.5"/></svg>',
   tractor: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="16.5" r="3.5"/><circle cx="18" cy="17.5" r="2.5"/><path d="M5 12.5V6h6l1.5 5H19a1 1 0 0 1 1 1v3.5M10.5 17.5h5M8 6V4"/></svg>'
 };
 
@@ -138,7 +139,9 @@ var GRUPOS = [
   ] },
   { id: 'config', titulo: 'Usuarios y configuración', sub: 'Solo administradores', modulos: [
     { href: 'ciclos/#usuarios', color: '#E8B04A', nombre: 'Usuarios y configuración', icono: ICO.usuarios,
-      sub: 'Dar acceso a tu equipo, listas (fundos y códigos de planta) y Google Sheets', roles: ['admin'] }
+      sub: 'Dar acceso a tu equipo, listas (fundos y códigos de planta) y Google Sheets', roles: ['admin'] },
+    { href: 'descargas/', color: '#8C7B6B', nombre: 'Descargas', icono: ICO.descarga,
+      sub: 'Excel con las pestañas de uno o varios módulos (igual al Google Sheet) y variantes guardadas', roles: ['admin'] }
   ] }
 ];
 

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B0908">
+<meta name="description" content="Integra · Descargas: Excel con las pestañas de todos los módulos (reemplaza al Google Sheet). Solo administradores.">
+<title>Descargas · Integra Operaciones</title>
+<link rel="icon" href="../img/icono.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/estilos.css">
+<link rel="stylesheet" href="css/descargas.css">
+</head>
+<body>
+
+<div id="landing">
+  <header id="barraSup">
+    <a id="slotLogo" href="../" title="Volver al inicio"></a>
+    <span class="chip ok"><i></i><span id="chipUsuario">Cargando…</span></span>
+  </header>
+  <main id="contenido"><div class="vacio">Cargando…</div></main>
+</div>
+
+<div id="toast" role="status"></div>
+
+<script src="../vendor/anime.min.js"></script>
+<script src="../vendor/supabase.min.js"></script>
+<script src="../js/nucleo.js"></script>
+<script src="../js/supabase-cliente.js"></script>
+<script src="js/catalogo.js"></script>
+<script src="js/excel.js"></script>
+<script src="js/descargas.js"></script>
+</body>
+</html>

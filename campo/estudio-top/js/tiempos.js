@@ -316,7 +316,7 @@ TIEMPOS.cerrar = function (r, fin) {
   TIEMPOS.idDe(r).then(function (id) {
     p.id = id || null;
     return AT.rpc('rpc_top_guardar_tiempo', { p: p });
-  }).then(function () { EVAL.recargar(); }).catch(function () {
+  }).then(function () { EVAL.recargarTiempos(); }).catch(function () {
     var pend = TIEMPOS.pendientes();
     pend.push(p);
     TOP.escribir(TIEMPOS.clavePend(), pend);
@@ -331,7 +331,7 @@ TIEMPOS.descartar = function (r) {
 };
 TIEMPOS.borrarServidor = function (r) {
   TIEMPOS.idDe(r).then(function (id) {
-    if (id) return AT.rpc('rpc_top_borrar_tiempo', { p_id: id }).then(EVAL.recargar);
+    if (id) return AT.rpc('rpc_top_borrar_tiempo', { p_id: id }).then(EVAL.recargarTiempos);
   }).catch(function () { /* quedará una fila abierta sin fin: no cuenta en el Resumen */ });
 };
 
@@ -348,7 +348,7 @@ TIEMPOS.subirPendientes = function (avisar) {
   }).then(function () {
     TOP.escribir(TIEMPOS.clavePend(), quedan.length ? quedan : null);
     if (avisar) DR.toast(quedan.length ? 'Aún sin señal: quedan ' + quedan.length + ' toma(s).' : 'Tomas pendientes subidas.', quedan.length ? 'error' : 'ok');
-    if (quedan.length < pend.length) EVAL.recargar();
+    if (quedan.length < pend.length) EVAL.recargarTiempos();
   });
 };
 
@@ -482,12 +482,12 @@ TIEMPOS.editar = function (t) {
       if (p.fin && p.envases === null) { DR.toast('Indica la cantidad de envases (bandejas o jarras) de la cosecha.', 'error'); return; }
     }
     btn.classList.add('cargando');
-    AT.rpc('rpc_top_guardar_tiempo', { p: p }).then(function () { UI.cerrarHoja(); DR.toast('Toma guardada.'); EVAL.recargar(); })
+    AT.rpc('rpc_top_guardar_tiempo', { p: p }).then(function () { UI.cerrarHoja(); DR.toast('Toma guardada.'); EVAL.recargarTiempos(); })
       .catch(function (e) { btn.classList.remove('cargando'); DR.toast(e.message, 'error'); });
   };
   if (DR.$('#btnBorrarToma')) DR.$('#btnBorrarToma').onclick = function () {
     if (!window.confirm('¿Borrar esta toma?')) return;
-    AT.rpc('rpc_top_borrar_tiempo', { p_id: t.id }).then(function () { UI.cerrarHoja(); DR.toast('Toma borrada.'); EVAL.recargar(); })
+    AT.rpc('rpc_top_borrar_tiempo', { p_id: t.id }).then(function () { UI.cerrarHoja(); DR.toast('Toma borrada.'); EVAL.recargarTiempos(); })
       .catch(function (e) { DR.toast(e.message, 'error'); });
   };
 };

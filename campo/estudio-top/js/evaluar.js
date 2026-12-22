@@ -160,6 +160,20 @@ EVAL.recargar = function () {
   EVAL.abrir(EVAL.ev.id, DR.$('#contenido')).catch(function (e) { DR.toast(e.message, 'error'); });
 };
 
+/** Tras guardar o borrar una toma: solo se relee top_tiempos de esta evaluación (las RPC de tiempos
+ *  no tocan las otras 5 tablas). Antes cada toma releía las 6 tablas: ~1 350 × 6 consultas/día. */
+EVAL.recargarTiempos = function () {
+  if (!EVAL.ev || !EVAL.d) return Promise.resolve();
+  var id = EVAL.ev.id;
+  return sb.from('top_tiempos').select('*').eq('evaluacion_id', id).then(function (r) {
+    if (r.error) throw new Error(r.error.message);
+    if (!EVAL.ev || EVAL.ev.id !== id || location.hash !== '#evaluar/' + id) return;
+    EVAL.d.tiempos = r.data || [];
+    EVAL.pintarFicha(DR.$('#contenido'));
+    TIEMPOS.subirPendientes(false);   // como en abrir(): lo que quedó sin subir sale con la siguiente toma
+  }).catch(function (e) { DR.toast(e.message, 'error'); });
+};
+
 EVAL.pintarFicha = function (cont) {
   var e = EVAL.ev, edita = TOP.puedeEditar(e), scroll = DR.$('#contenido').scrollTop;
   var rondas = {};

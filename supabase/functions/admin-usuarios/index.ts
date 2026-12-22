@@ -60,7 +60,7 @@ function limpiarFundos(v: unknown): string[] {
 /** Claves de acceso limpias; null = acceso completo. */
 function limpiarAccesos(v: unknown): string[] | null {
   if (v === null || !Array.isArray(v)) return null;
-  return [...new Set(v.map((x) => String(x || '').trim().toLowerCase()).filter((x) => /^[a-z0-9]+(\.[a-z0-9]+)*$/.test(x)))].slice(0, 100);
+  return [...new Set(v.map((x) => String(x || '').trim().toLowerCase()).filter((x) => /^[a-z0-9_]+(\.[a-z0-9_]+)*$/.test(x)))].slice(0, 100);
 }
 
 /** Horarios limpios por módulo: solo claves válidas y horas HH:MM; null si no queda ninguno. */
@@ -73,7 +73,7 @@ function limpiarHorarios(v: unknown): Record<string, { desde: string; hasta: str
   const r: Record<string, { desde: string; hasta: string }> = {};
   for (const [k, h] of Object.entries(v as Record<string, Record<string, unknown>>).slice(0, 50)) {
     const desde = hora(h && h.desde), hasta = hora(h && h.hasta);
-    if (/^[a-z0-9]+(\.[a-z0-9]+)*$/.test(k) && desde && hasta && desde !== hasta) r[k] = { desde, hasta };
+    if (/^[a-z0-9_]+(\.[a-z0-9_]+)*$/.test(k) && desde && hasta && desde !== hasta) r[k] = { desde, hasta };
   }
   return Object.keys(r).length ? r : null;
 }

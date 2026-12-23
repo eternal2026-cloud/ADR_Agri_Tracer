@@ -37,7 +37,7 @@ function claveSecreta(): string {
 const CATALOGO: Record<string, string[]> = {
   arandano: ['Ciclos_BD', 'Resumen_Semanal'],
   acp: ['ACP_BD'],
-  uva: ['UVA_Registros', 'UVA_Etapas'],
+  uva: ['UVA_Registros', 'UVA_CasaChica', 'UVA_Etapas'],
   top: ['TOP_Evaluaciones', 'TOP_Tiempos', 'TOP_Estandares', 'TOP_REBA', 'TOP_Ergonomia', 'TOP_Encuesta', 'TOP_Propuestas'],
   s5: ['5S_BD', '5S_Observaciones', '5S_Resumen'],
   mp: ['PM_Revisiones', 'PM_Hallazgos', 'PM_Resultados'],

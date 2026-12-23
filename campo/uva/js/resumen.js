@@ -11,15 +11,18 @@
  *   · Lotes frente a la meta: barras con el umbral punteado.
  *   · Tabla dinámica fundo › lote › pallets con cada tramo en min:seg (expandir, contraer, copiar a Outlook).
  *   · Evolución: líneas por fundo del ciclo o de una etapa / espera, por día, semana o ciclo.
+ *   · Por defecto muestra solo CAMPO (hasta la llegada a planta) y si se cumple la meta del ciclo (2 h);
+ *     la casilla «Incluir planta» agrega recepción, descarga y abastecimiento a barras, tablas y evolución.
  *   Los ciclos atípicos (> 480 min) no promedian.
  * ==========================================================================*/
 
 var RSU = DR.leer('tcu.resumen', null) || {};
-['semana', 'dia', 'zona', 'fundo'].forEach(function (k) { if (RSU[k] === undefined) RSU[k] = ''; });
+['semana', 'dia', 'zona', 'fundo'].concat(['flujo']).forEach(function (k) { if (RSU[k] === undefined) RSU[k] = ''; });
 RSU.dim = RSU.dim || 'fundo';
+RSU.planta = RSU.planta === true;
 RSU.verTabla = false;
 RSU.abiertos = {};
-RSU.guardar = function () { DR.guardar('tcu.resumen', { semana: RSU.semana, dia: RSU.dia, zona: RSU.zona, fundo: RSU.fundo, dim: RSU.dim }); };
+RSU.guardar = function () { DR.guardar('tcu.resumen', { semana: RSU.semana, dia: RSU.dia, zona: RSU.zona, fundo: RSU.fundo, dim: RSU.dim, flujo: RSU.flujo, planta: RSU.planta }); };
 
 /** Minutos → «m:ss» (con segundos, como Arándano). */
 RSU.mmss = function (min) {
@@ -30,22 +33,25 @@ RSU.mmss = function (min) {
 
 /**
  * Tramos en orden del proceso: antes de cada etapa, su espera (si la BD la mide).
+ * Casa Chica tiene sus propias etapas: RSU.pintar elige los tramos del flujo que se está viendo.
  * v(r, c) devuelve los minutos del tramo para un registro (c = TC.calcular(r)) o null.
  */
-RSU.TRAMOS = (function () {
+RSU.tramosDe = function (flujo, conPlanta) {
   var l = [];
-  TC.ETAPAS.forEach(function (e) {
-    if (e.dep && !e.sinEspera) l.push({ id: 'esp_' + e.id, t: 'Espera antes de ' + e.nombre.toLowerCase(), corto: 'Esp. ' + e.corto.toLowerCase(), espera: true,
+  TC.FLUJOS[flujo].etapas.forEach(function (e) {
+    if (e.dep && !e.sinEspera) l.push({ id: 'esp_' + e.id, t: 'Espera antes de ' + e.minus, corto: 'Esp. ' + e.corto.toLowerCase(), espera: true,
       v: function (r, c) { return c.etapas[e.id].espera; } });
-    l.push({ id: e.id, t: e.n + '. ' + e.nombre, corto: e.corto, color: e.color, v: function (r, c) { return c.etapas[e.id].min; } });
+    l.push({ id: e.id, t: e.pos + '. ' + e.nombre, corto: e.corto, color: e.color, v: function (r, c) { return c.etapas[e.id].min; } });
   });
+  if (!conPlanta) return l;
   var p = function (k) { return function (r) { return r.pl ? r.pl[k] : null; }; };
   l.push({ id: 'pl_rec', t: 'Espera de recepción (planta)', corto: 'Esp. recep.', espera: true, planta: true, v: p('espRecepcion') });
   l.push({ id: 'pl_esd', t: 'Espera de descarga (planta)', corto: 'Esp. desc.', espera: true, planta: true, v: p('espDescarga') });
   l.push({ id: 'pl_des', t: 'Descarga (planta)', corto: 'Descarga', planta: true, color: 'var(--azul-med)', v: p('descarga') });
   l.push({ id: 'pl_esa', t: 'Espera de abastecimiento (planta)', corto: 'Esp. abast.', espera: true, planta: true, v: p('espAbast') });
   return l;
-})();
+};
+RSU.TRAMOS = RSU.tramosDe('std');
 
 RSU.DIMS = [['fundo', 'Fundo'], ['lote', 'Lote'], ['variedad', 'Variedad'], ['grupo', 'Grupo'], ['planta', 'Planta'], ['placa', 'Placa'], ['zona', 'Zona'], ['origen', 'Origen']];
 
@@ -76,7 +82,7 @@ RSU.resumir = function (l) {
       var v = t.v(r, c);
       if (v !== null && v !== undefined && !isNaN(v)) { o.tramos[t.id].s += Number(v); o.tramos[t.id].n++; }
     });
-    if (c.total !== null) { o.tot += c.total; o.nTot++; o.nMeta++; if (c.enMeta) o.meta++; }
+    if (c.total !== null) { o.tot += c.total; o.nTot++; if (c.enMeta !== null) { o.nMeta++; if (c.enMeta) o.meta++; } }
     var cc = r.pl && r.pl.cicloCompleto;
     if (cc !== null && cc !== undefined && cc <= TC.ATIPICO) { o.cc += cc; o.nCc++; }
   });
@@ -86,6 +92,27 @@ RSU.resumir = function (l) {
   o.pctMeta = o.nMeta ? o.meta / o.nMeta * 100 : null;
   return o;
 };
+
+/** Minutos de meta como se dicen: 120 → «2 h», 90 → «1 h 30 min», 45 → «45 min». */
+RSU.metaTxt = function (m) { var h = Math.floor(m / 60), r = Math.round(m % 60); return (h ? h + ' h' : '') + (h && r ? ' ' : '') + (r || !h ? r + ' min' : ''); };
+/** ¿Se cumplen las 2 h? Desde el inicio del ciclo hasta la llegada a planta (nunca incluye los tiempos de planta). */
+RSU.cumpleHtml = function (o, meta, quieto) {
+  if (!meta || !o.nMeta) return '';
+  var pct = o.meta / o.nMeta * 100, fuera = o.nMeta - o.meta, dif = o.prom - meta;
+  return '<div class="tarjeta cumple' + (quieto ? '' : ' entra') + '"><h2>¿Se cumplen las ' + RSU.metaTxt(meta) + ' hasta la llegada a planta?</h2>' +
+    '<div class="cumple-cifra"><b>' + DR.num(pct) + '%</b><span>de los pallets cumple: ' + DR.num(o.meta) + ' de ' + DR.num(o.nMeta) + '</span></div>' +
+    '<div class="cumple-barra" role="img" aria-label="' + DR.num(pct) + ' por ciento cumple"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
+    '<p class="ayuda-campo"><b>' + DR.num(fuera) + '</b> pasó de la meta. En promedio, el pallet llega ' +
+      (Math.abs(dif) < 1 / 120 ? 'justo en la meta' : '<b>' + RSU.mmss(Math.abs(dif)) + '</b> (min:seg) ' + (dif > 0 ? 'después' : 'antes') + ' de cumplirse la meta') + '. Se cuenta desde el inicio del ciclo.</p></div>';
+};
+/** Celda «Cumple»: % de pallets en meta. */
+RSU.celdaMeta = function (o) { return '<td class="n' + (o.pctMeta !== null && o.pctMeta < 50 ? ' td-mal' : '') + '">' + (o.pctMeta === null ? '—' : DR.num(o.pctMeta) + '%') + '</td>'; };
+/** Encabezados y celdas finales de las dos tablas: ciclo hasta llegada, cumplimiento y, con planta, el ciclo completo. */
+RSU.cabFin = function (meta) {
+  return '<th class="n" title="Desde el inicio del ciclo hasta la llegada a planta">Ciclo a llegada</th>' + (meta ? '<th class="n">Cumple ' + RSU.metaTxt(meta) + '</th>' : '') +
+    (RSU.planta ? '<th class="n" title="Desde el inicio del ciclo hasta el abastecimiento a línea">Ciclo completo</th>' : '');
+};
+RSU.celFin = function (o, meta) { return '<td class="n"><b>' + RSU.mmss(o.prom) + '</b></td>' + (meta ? RSU.celdaMeta(o) : '') + (RSU.planta ? '<td class="n">' + RSU.mmss(o.promCc) + '</td>' : ''); };
 
 /** Barras de «Minutos por tramo»: la espera va en una fila aparte, sangrada y punteada. */
 RSU.barrasTramos = function (o) {
@@ -127,7 +154,9 @@ RSU.pintar = function (cont, quieto) {
   var zonas = CAT.unicos(CAT.zonas().concat(todos.map(function (r) { return r.zona; }))).sort();
   var fundos = CAT.unicos(CAT.filas().filter(function (f) { return !RSU.zona || f[0] === RSU.zona; }).map(function (f) { return f[1]; })
     .concat(todos.filter(function (r) { return !RSU.zona || r.zona === RSU.zona; }).map(function (r) { return r.fundo; }))).sort();
-  var l = RSU.filtrar(todos), o = RSU.resumir(l), meta = TC.cfg.metas.total;
+  var F = RES.elegirFlujo(RSU.filtrar(todos), RSU.flujo), l = F.lista;
+  RSU.TRAMOS = RSU.tramosDe(F.id, RSU.planta);
+  var o = RSU.resumir(l), meta = Number(TC.cfg.metas[TC.FLUJOS[F.id].metaTotal]) || 0;
   var opt = function (v, t, sel) { return '<option value="' + DR.esc(v) + '"' + (String(v) === String(sel) ? ' selected' : '') + '>' + DR.esc(t) + '</option>'; };
   var ambito = RSU.dia ? 'Día ' + DR.fechaCorta(RSU.dia) : (RSU.semana ? 'Semana ' + RSU.semana : 'Todas las semanas');
   ambito += [RSU.zona, RSU.fundo].filter(Boolean).map(function (x) { return ' · ' + x; }).join('');
@@ -142,12 +171,15 @@ RSU.pintar = function (cont, quieto) {
       '<select id="rDia">' + opt('', 'Todos los días', RSU.dia) + dias.map(function (d) { return opt(d, DR.fechaCorta(d), RSU.dia); }).join('') + '</select>' +
       '<select id="rZona">' + opt('', 'Todas las zonas', RSU.zona) + zonas.map(function (z) { return opt(z, z, RSU.zona); }).join('') + '</select>' +
       '<select id="rFundo">' + opt('', 'Todos los fundos', RSU.fundo) + fundos.map(function (f) { return opt(f, f, RSU.fundo); }).join('') + '</select>' +
+      '<label class="chk chk-planta"><input type="checkbox" id="rPlanta"' + (RSU.planta ? ' checked' : '') + '><span>Incluir planta <small>recepción, descarga y abastecimiento</small></span></label>' +
     '</div>' +
+    F.html +
     '<div class="kpis' + (quieto ? '' : ' entra') + '">' +
-      '<div class="kpi"><b>' + (o.prom !== null ? RSU.mmss(o.prom) : '—') + '</b><span>Ciclo campo (min:seg)' + (meta ? ' · meta ' + meta : '') + '</span></div>' +
+      '<div class="kpi"><b>' + (o.prom !== null ? RSU.mmss(o.prom) : '—') + '</b><span>Ciclo campo hasta llegada (min:seg)</span></div>' +
       '<div class="kpi"><b>' + o.n + '</b><span>Pallets cerrados' + (o.curso ? ' + ' + o.curso + ' en curso' : '') + '</span></div>' +
-      '<div class="kpi"><b>' + (o.promCc !== null ? RSU.mmss(o.promCc) : (o.pctMeta !== null ? DR.num(o.pctMeta) + '%' : '—')) + '</b><span>' +
-        (o.promCc !== null ? 'Ciclo completo hasta abastecimiento' : 'Dentro de meta') + '</span></div></div>' +
+      (RSU.planta ? '<div class="kpi"><b>' + (o.promCc !== null ? RSU.mmss(o.promCc) : '—') + '</b><span>Hasta abastecimiento' + (o.nCc ? ' · ' + o.nCc + ' pallet(s)' : '') + '</span></div>'
+        : '<div class="kpi"><b>' + (o.pctMeta !== null ? DR.num(o.pctMeta) + '%' : '—') + '</b><span>Dentro de meta</span></div>') + '</div>' +
+    RSU.cumpleHtml(o, meta, quieto) +
     '<div class="tarjeta' + (quieto ? '' : ' entra') + '"><h2>Minutos por tramo · ' + DR.esc(ambito) + '</h2>' +
       '<p class="ayuda-campo" style="margin:0 0 10px">Promedio de cada etapa y, entre una etapa y la siguiente, la espera del pallet detenido. Incluye los tramos ya completados de los pallets en curso' +
       (o.atipicos ? ' · ' + o.atipicos + ' ciclo(s) atípico(s) (> ' + TC.ATIPICO + ' min) fuera' : '') +
@@ -157,15 +189,15 @@ RSU.pintar = function (cont, quieto) {
       '<button type="button" id="rVerTabla" class="' + (RSU.verTabla ? 'activa' : '') + '">Ver tabla</button></div>' +
       '<div id="rGrupo">' + RSU.grupoHtml(l, meta) + '</div></div>' +
     // Sin «entra»: la animación movería el panel y Leaflet calcularía mal su tamaño.
-    MAPAU.panelHtml() +
-    '<div class="tarjeta' + (quieto ? '' : ' entra') + '"><h2>Lotes frente a la meta</h2>' +
-      '<p class="ayuda-campo" style="margin:0 0 8px">Ciclo de campo promedio por lote, de mayor a menor; la línea punteada es el umbral (meta del ciclo). Toca un lote para abrirlo en la tabla.</p>' +
+    MAPAU.panelHtml(meta) +
+    '<div class="tarjeta' + (quieto ? '' : ' entra') + '"><h2>' + (meta ? 'Lotes frente a la meta' : 'Tiempo de ciclo por lote') + '</h2>' +
+      '<p class="ayuda-campo" style="margin:0 0 8px">Ciclo de campo promedio por lote, de mayor a menor' + (meta ? '; la línea punteada es el umbral (meta del ciclo)' : ' (sin meta definida todavía)') + '. Toca un lote para abrirlo en la tabla.</p>' +
       RSU.lotesHtml(l, meta) + '</div>' +
     '<div class="tarjeta' + (quieto ? '' : ' entra') + '" id="pivPanel"><h2>Promedio por fundo · ' + DR.esc(ambito) + '</h2>' +
       '<p class="ayuda-campo" style="margin:0 0 8px">Tabla dinámica automática (se actualiza sola): min:seg · toca un fundo para ver sus lotes, un lote para ver sus pallets y un pallet para ver sus horas. Columnas en cursiva = esperas.</p>' +
       '<div class="botones" style="margin-bottom:8px"><button class="btn" id="pivAbrir" type="button">Expandir todo</button><button class="btn" id="pivCerrar" type="button">Contraer todo</button>' +
       '<button class="btn primario" id="pivCopiar" type="button">Copiar tabla</button></div>' +
-      '<div class="piv-scroll" id="pivTablaU">' + RSU.pivotHtml(l) + '</div></div>' +
+      '<div class="piv-scroll" id="pivTablaU">' + RSU.pivotHtml(l, meta) + '</div></div>' +
     '<div class="tarjeta' + (quieto ? '' : ' entra') + '"><h2>Evolución</h2>' +
       '<p class="ayuda-campo" style="margin:0 0 8px">Línea por fundo del ciclo o de la etapa / espera que elijas: por día, por semana o ciclo por ciclo.</p>' +
       '<div id="evoCaja">' + RSU.evoHtml(l, meta) + '</div></div>' +
@@ -181,6 +213,8 @@ RSU.pintar = function (cont, quieto) {
   DR.$('#rSemana').onchange = function () { cambiar('semana', this.value); };
   DR.$('#rDia').onchange = function () { cambiar('dia', this.value); };
   DR.$('#rZona').onchange = function () { RSU.fundo = ''; cambiar('zona', this.value); };
+  DR.$('#rPlanta').onchange = function () { cambiar('planta', this.checked); };
+  DR.$$('[data-flujo]', cont).forEach(function (b) { b.onclick = function () { cambiar('flujo', b.getAttribute('data-flujo')); }; });
   DR.$('#rFundo').onchange = function () { cambiar('fundo', this.value); };
   DR.$$('[data-dim]', cont).forEach(function (b) { b.onclick = function () { RSU.dim = b.getAttribute('data-dim'); RSU.guardar(); RSU.pintar(cont, true); }; });
   DR.$('#rVerTabla').onclick = function () { RSU.verTabla = !RSU.verTabla; RSU.pintar(cont, true); };
@@ -223,11 +257,11 @@ RSU.grupoHtml = function (l, meta) {
   if (RSU.verTabla) {
     var cols = RSU.TRAMOS.filter(function (t) { return items.some(function (x) { return x.o.tramos[t.id].prom !== null; }); });
     return '<div class="piv-scroll"><table class="tabla piv"><tr><th>' + DR.esc(RSU.nombreDim(RSU.dim)) + '</th><th class="n">Pallets</th>' +
-      cols.map(function (t) { return '<th class="n' + (t.espera ? ' th-esp' : '') + '" title="' + DR.esc(t.t) + '">' + DR.esc(t.corto) + '</th>'; }).join('') + '<th class="n">Ciclo</th></tr>' +
+      cols.map(function (t) { return '<th class="n' + (t.espera ? ' th-esp' : '') + '" title="' + DR.esc(t.t) + '">' + DR.esc(t.corto) + '</th>'; }).join('') + RSU.cabFin(meta) + '</tr>' +
       items.map(function (x) {
         return '<tr><td>' + DR.esc(x.k) + '</td><td class="n">' + x.o.n + (x.o.curso ? '+' + x.o.curso : '') + '</td>' +
           cols.map(function (t) { return '<td class="n' + (t.espera ? ' td-esp' : '') + '">' + RSU.mmss(x.o.tramos[t.id].prom) + '</td>'; }).join('') +
-          '<td class="n"><b>' + RSU.mmss(x.o.prom) + '</b></td></tr>';
+          RSU.celFin(x.o, meta) + '</tr>';
       }).join('') + '</table></div>';
   }
   var tope = Math.max.apply(null, items.map(function (x) { return x.o.prom || 0; }).concat([meta || 0, 1])) * 1.05;
@@ -242,17 +276,17 @@ RSU.grupoHtml = function (l, meta) {
 };
 
 /** Tabla dinámica fundo › lote › pallets: cada nivel con su propio promedio de cada tramo. */
-RSU.pivotHtml = function (l) {
+RSU.pivotHtml = function (l, meta) {
   var cols = RSU.TRAMOS.filter(function (t) { return !t.planta || l.some(function (r) { return r.pl && r.pl[{ pl_rec: 'espRecepcion', pl_esd: 'espDescarga', pl_des: 'descarga', pl_esa: 'espAbast' }[t.id]] !== null; }); });
   var celdas = function (o) {
-    return cols.map(function (t) { return '<td class="n' + (t.espera ? ' td-esp' : '') + '">' + RSU.mmss(o.tramos[t.id].prom) + '</td>'; }).join('') + '<td class="n"><b>' + RSU.mmss(o.prom) + '</b></td>';
+    return cols.map(function (t) { return '<td class="n' + (t.espera ? ' td-esp' : '') + '">' + RSU.mmss(o.tramos[t.id].prom) + '</td>'; }).join('') + RSU.celFin(o, meta);
   };
   var porFundo = {};
   l.forEach(function (r) { var f = r.fundo || 'Sin fundo'; (porFundo[f] = porFundo[f] || {}); (porFundo[f][r.lote || 'Sin lote'] = porFundo[f][r.lote || 'Sin lote'] || []).push(r); });
   var fundos = Object.keys(porFundo).sort();
   if (!fundos.length) return '<div class="vacio">Sin pallets con estos filtros.</div>';
   var h = '<table class="tabla piv"><tr><th>Fundo › lote › pallet</th><th class="n">Pallets</th>' +
-    cols.map(function (t) { return '<th class="n' + (t.espera ? ' th-esp' : '') + '" title="' + DR.esc(t.t) + '">' + DR.esc(t.corto) + '</th>'; }).join('') + '<th class="n">Ciclo</th></tr>';
+    cols.map(function (t) { return '<th class="n' + (t.espera ? ' th-esp' : '') + '" title="' + DR.esc(t.t) + '">' + DR.esc(t.corto) + '</th>'; }).join('') + RSU.cabFin(meta) + '</tr>';
   var tot = RSU.resumir(l);
   fundos.forEach(function (f) {
     var lotes = porFundo[f], todos = [];
@@ -282,9 +316,9 @@ RSU.lotesHtml = function (l, meta) {
   if (!items.length) return '<div class="vacio">Sin pallets con estos filtros.</div>';
   var tope = Math.max.apply(null, items.map(function (x) { return x.o.prom || 0; }).concat([meta || 0, 1])) * 1.05;
   var sobre = items.filter(function (x) { return x.o.prom !== null && meta && x.o.prom > meta; }).length;
-  return '<div class="gf-leyenda"><span class="gf-muestra-barra" style="background:var(--dr-verde)"></span>En meta<span class="gf-muestra-barra" style="background:var(--dr-naranja);margin-left:10px"></span>Sobre la meta' +
-      (meta ? '<span class="gf-muestra-meta"></span>Umbral ' + meta + ' min' : '') + '<span style="margin-left:auto">' + sobre + ' de ' + items.length + ' sobre la meta</span></div>' +
-    '<div class="lotes-grid">' + items.map(function (x) {
+  return (!meta ? '' : '<div class="gf-leyenda"><span class="gf-muestra-barra" style="background:var(--dr-verde)"></span>En meta<span class="gf-muestra-barra" style="background:var(--dr-naranja);margin-left:10px"></span>Sobre la meta' +
+      (meta ? '<span class="gf-muestra-meta"></span>Umbral ' + meta + ' min' : '') + '<span style="margin-left:auto">' + sobre + ' de ' + items.length + ' sobre la meta</span></div>') +
+    '<div class="lotes-grid' + (meta ? '' : ' sin-meta') + '">' + items.map(function (x) {
       var p = x.k.split('|'), v = x.o.prom, mal = v !== null && meta && v > meta;
       return '<button type="button" class="lote-card' + (mal ? ' sobre' : '') + '" data-ir-lote="' + DR.esc(x.k) + '">' +
         '<div class="lc-top"><b>' + DR.esc(p[1]) + '</b><span class="lc-min' + (mal ? ' sobre' : '') + '">' + (v === null ? 'en curso' : RSU.mmss(v)) + '</span></div>' +
@@ -300,7 +334,7 @@ RSU.lotesHtml = function (l, meta) {
  * Verde = lote en meta · naranja = sobre la meta · azul = solo pallets en curso · gris = sin pallets.
  * El mapa se crea una vez; en cada repintado se mueve su nodo al panel nuevo y solo cambian los colores. */
 var MAPAU = { mapa: null, nodo: null, capa: null, geo: null, _carga: null, clave: null };
-MAPAU.COLORES = { meta: '#76B729', sobre: '#EF7C3B', curso: '#0097CE', vacio: '#8A9AAA' };
+MAPAU.COLORES = { sinMeta: '#3F6F94', meta: '#76B729', sobre: '#EF7C3B', curso: '#0097CE', vacio: '#8A9AAA' };
 MAPAU.llave = function (s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toUpperCase(); };
 MAPAU.loteClave = function (s) { var m = String(s || '').toUpperCase().match(/^\s*([A-Z]+)0*(\d+[A-Z]*)/); return m ? m[1] + m[2] : ''; };
 MAPAU.cargarGeo = function () {
@@ -310,10 +344,10 @@ MAPAU.cargarGeo = function () {
   }).then(function (g) { MAPAU.geo = g; return g; }).catch(function (e) { MAPAU._carga = null; throw e; });
   return MAPAU._carga;
 };
-MAPAU.panelHtml = function () {
+MAPAU.panelHtml = function (meta) {
   var c = MAPAU.COLORES, ley = function (color, t) { return '<span class="mapa-ley"><i style="background:' + color + '"></i>' + t + '</span>'; };
-  return '<div class="tarjeta"><h2>Mapa de lotes</h2><p class="ayuda-campo" style="margin:0 0 8px">Ciclo de campo promedio de cada lote frente a la meta. Toca un lote para abrirlo en la tabla dinámica.</p>' +
-    '<div class="mapa-leyenda">' + ley(c.meta, 'En meta') + ley(c.sobre, 'Sobre la meta') + ley(c.curso, 'Solo en curso') + ley(c.vacio, 'Sin pallets') + '</div>' +
+  return '<div class="tarjeta"><h2>Mapa de lotes</h2><p class="ayuda-campo" style="margin:0 0 8px">Ciclo de campo promedio de cada lote' + (meta ? ' frente a la meta' : '') + '. Toca un lote para abrirlo en la tabla dinámica.</p>' +
+    '<div class="mapa-leyenda">' + (meta ? ley(c.meta, 'En meta') + ley(c.sobre, 'Sobre la meta') : ley(c.sinMeta, 'Con ciclos cerrados (sin meta)')) + ley(c.curso, 'Solo en curso') + ley(c.vacio, 'Sin pallets') + '</div>' +
     '<div id="mapaSlot" class="mapa-slot"></div><div id="mapaSin" class="mapa-sin"></div></div>';
 };
 MAPAU.montar = function (l, meta, alTocar) {
@@ -343,7 +377,7 @@ MAPAU.montar = function (l, meta, alTocar) {
     MAPAU.capa.eachLayer(function (capa) {
       var p = capa.feature.properties, k = MAPAU.llave(p.fundo) + '|' + p.lote_clave, d = por[k], o = d && d.o;
       var fuera = !!RSU.fundo && MAPAU.llave(RSU.fundo) !== MAPAU.llave(p.fundo);
-      var color = !o ? C.vacio : (o.prom === null ? C.curso : (meta && o.prom > meta ? C.sobre : C.meta));
+      var color = !o ? C.vacio : (o.prom === null ? C.curso : (!meta ? C.sinMeta : o.prom > meta ? C.sobre : C.meta));
       capa.setStyle({ color: o && o.curso ? '#FFFFFF' : '#1B2A38', weight: o && o.curso ? 2.5 : 1, fillColor: color, fillOpacity: fuera ? 0.1 : (o ? 0.75 : 0.3), opacity: fuera ? 0.3 : 1 });
       var tip = '<b>Lote ' + DR.esc(p.lote_clave || p.lote_nombre) + '</b> · ' + DR.esc(p.fundo) + (p.area_ha ? '<br>' + DR.num(p.area_ha, 2) + ' ha' : '') + (p.variedades ? ' · ' + DR.esc(p.variedades) : '') +
         (o ? '<br>Ciclo de campo: <b>' + (o.prom === null ? 'en curso' : RSU.mmss(o.prom) + ' min:seg') + '</b><br>' + o.n + ' pallet(s)' + (o.curso ? ' · <b>' + o.curso + ' en curso</b>' : '') : '<br><i>Sin pallets en el filtro</i>');
@@ -368,8 +402,8 @@ MAPAU.montar = function (l, meta, alTocar) {
 RSU.evo = DR.leer('tcu.evo', null) || { met: 'ciclo', eje: 'dia' };
 RSU.EVO_COLORES = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#6250d6'];
 RSU.metricas = function () {
-  return [{ id: 'ciclo', t: 'Ciclo de campo', v: function (r, c) { return c.total; } },
-    { id: 'completo', t: 'Ciclo completo (hasta abastecimiento)', v: function (r) { return r.pl ? r.pl.cicloCompleto : null; } }]
+  return [{ id: 'ciclo', t: 'Ciclo de campo (hasta la llegada)', v: function (r, c) { return c.total; } }]
+    .concat(RSU.planta ? [{ id: 'completo', t: 'Ciclo completo (hasta abastecimiento)', v: function (r) { return r.pl ? r.pl.cicloCompleto : null; } }] : [])
     .concat(RSU.TRAMOS.map(function (t) { return { id: t.id, t: t.t, v: t.v }; }));
 };
 RSU.evoHtml = function (l, meta) {

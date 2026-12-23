@@ -9,7 +9,7 @@
  * así TC.calcular sirve para los dos; la parte de planta va en r.pl.
  * ==========================================================================*/
 
-var NUBE = { filas: DR.leer('tcu.nube', []), hora: DR.leer('tcu.nubeHora', ''), marca: DR.leer('tcu.nubeMarca', ''),
+var NUBE = { filas: DR.leer('tcu.nube', []).map(TC.completar), hora: DR.leer('tcu.nubeHora', ''), marca: DR.leer('tcu.nubeMarca', ''),
   completa: DR.leer('tcu.nubeCompleta', null), cargando: null, error: '' };
 
 NUBE.COLS = 'id,origen,ambito,registrador,dispositivo,usuario_id,registro,etapas,fecha,campana,zona,fundo,lote,variedad,grupo,pallet,placa,' +
@@ -210,9 +210,9 @@ NUBE.mostrarAvisos = function () {
 /** Fila de uva_ciclos → registro con la forma de TC.nuevo (+ origen, ámbito y la parte de planta). */
 NUBE.aRegistro = function (f) {
   var g = f.registro || {}, etapas = {};
-  TC.ETAPAS.forEach(function (e) { etapas[e.id] = { ini: '', fin: '', com: '', causa: '', editado: false }; });
+  TC.TODAS.forEach(function (e) { etapas[e.id] = { ini: '', fin: '', com: '', causa: '', editado: false }; });
   (Array.isArray(f.etapas) ? f.etapas : []).forEach(function (x) {
-    var e = TC.E[x.id] || TC.ETAPAS[Number(x.n) - 1];
+    var e = TC.E[x.id] || TC.TODAS.filter(function (y) { return y.n === Number(x.n); })[0];
     if (!e) return;
     etapas[e.id] = { ini: x.inicio || '', fin: x.fin || '', com: x.comentario || '', causa: x.causa || '', editado: x.editado === 'Sí' };
   });
@@ -223,6 +223,7 @@ NUBE.aRegistro = function (f) {
     lote: CAT.limpiar(f.lote || g.lote), sublote: txt(g.sublote) || '-', pasada: txt(g.pasada), color: txt(g.color),
     variedad: CAT.normVariedad(f.variedad || g.variedad), grupo: CAT.limpiar(f.grupo || g.grupo), pallet: txt(f.pallet || g.pallet),
     jabas: txt(g.jabas), zunchos: txt(g.zunchos), placa: txt(f.placa || g.placa), palletsTot: txt(g.palletsTot), palletsCarg: txt(g.palletsCarg),
+    jabasLec: txt(g.jabasLec), jabasRem: txt(g.jabasRem), jabasTot: txt(g.jabasTot), zunchosCA: txt(g.zunchosCA), sinRemontado: txt(g.sinRemontado), sinZunchoCA: txt(g.sinZunchoCA),
     cargaTot: txt(g.cargaTot), cargaCarg: txt(g.cargaCarg), t: g.marcas && typeof g.marcas === 'object' ? g.marcas : {}, union: g.union === true || undefined,
     planta: CAT.limpiar(f.planta_destino || f.planta || g.planta), observacion: txt(g.observacion),
     // «Cerrado» en campo, o en planta cuando el camión ya abasteció.
@@ -270,10 +271,10 @@ NUBE.verDetalle = function (r) {
   var fila = function (t, a, b, min, espera) {
     return '<tr' + (espera ? ' class="fila-espera"' : '') + '><td>' + t + '</td><td class="n">' + (a ? DR.hhmm(a) : '') + (b ? '–' + DR.hhmm(b) : '') + '</td><td class="n">' + RSU.mmss(min) + '</td></tr>';
   };
-  var filas = TC.ETAPAS.map(function (e) {
+  var filas = TC.activas(r).map(function (e) {
     var x = r.etapas[e.id], k = c.etapas[e.id];
-    return (k.espera !== null ? fila('Espera antes de ' + e.nombre.toLowerCase(), '', '', k.espera, true) : '') +
-      fila('<i style="background:' + e.color + '"></i>' + e.n + '. ' + DR.esc(e.nombre), x.ini, x.fin, k.min);
+    return (k.espera !== null ? fila('Espera antes de ' + e.minus, '', '', k.espera, true) : '') +
+      fila('<i style="background:' + e.color + '"></i>' + e.pos + '. ' + DR.esc(e.nombre), x.ini, x.fin, k.min);
   }).join('');
   if (p.llegada || p.recepcion || p.iniDescarga) {
     filas += '<tr><td colspan="3" style="padding-top:12px;font-weight:600">Planta' + (p.linea ? ' · línea ' + DR.esc(p.linea) : '') + '</td></tr>' +

@@ -135,10 +135,11 @@ VIS.registro = function (c, id) {
     var k = PL.calcular(r), det = r.planta_detalle || {}, sig = PL.siguiente(r);
     var campo = '';
     if (r.vinculado) {
-      var et = Array.isArray(r.etapas) ? r.etapas : [];
+      // Casa Chica trae «orden» (10 etapas); en los demás fundos el orden es el número de siempre.
+      var et = (Array.isArray(r.etapas) ? r.etapas.slice() : []).sort(function (a, b) { return (a.orden || a.n) - (b.orden || b.n); });
       campo = UI.panel('Campo (' + PL.origenTxt(r) + ')', [r.fundo, r.lote, r.variedad].filter(Boolean).join(' · ') + (r.pallet ? ' · Pallet ' + r.pallet : '') + ' · ' + (r.registrador || ''),
         '<div class="pl-campo">' + et.map(function (e) {
-          return '<div><span>' + (e.n || '') + '. ' + DR.esc(e.etapa || PL.ETAPAS_CAMPO[(e.n || 1) - 1] || '') + '</span><b>' + PL.horaCorta(e.inicio) + ' – ' + PL.horaCorta(e.fin) + '</b><em>' + (e.minutos !== '' && e.minutos !== null && e.minutos !== undefined ? UI.dur(e.minutos) : '—') + '</em></div>';
+          return '<div><span>' + (e.orden || e.n || '') + '. ' + DR.esc(e.etapa || PL.ETAPAS_CAMPO[(e.n || 1) - 1] || '') + '</span><b>' + PL.horaCorta(e.inicio) + ' – ' + PL.horaCorta(e.fin) + '</b><em>' + (e.minutos !== '' && e.minutos !== null && e.minutos !== undefined ? UI.dur(e.minutos) : '—') + '</em></div>';
         }).join('') + '</div>' +
         '<p class="ayuda-campo">Ciclo de campo: <b>' + (r.min_total ? UI.dur(r.min_total) : 'en proceso') + '</b>' +
           (k.t_llegada_desde_carga !== null ? ' · De fin de carga a llegada a planta: <b>' + UI.dur(k.t_llegada_desde_carga) + '</b>' : '') + '</p>');

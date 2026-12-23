@@ -13,8 +13,9 @@ CAT.MODULOS = [
   { id: 'acp', t: 'Arándano Campo-Planta', color: '#0097CE', pestanas: [
     { id: 'ACP_BD', t: 'Ciclos campo-planta y % firmeza (BD)' }] },
   { id: 'uva', t: 'Uva · Tiempo de ciclo', color: '#7A3E8E', pestanas: [
-    { id: 'UVA_Registros', t: 'Registros (como la APK)' },
-    { id: 'UVA_Etapas', t: 'Etapas' }] },
+    { id: 'UVA_Registros', t: 'Registros (como la APK, sin Casa Chica)' },
+    { id: 'UVA_CasaChica', t: 'Casa Chica (su propia BD, 10 etapas)' },
+    { id: 'UVA_Etapas', t: 'Etapas (todos los fundos)' }] },
   { id: 'top', t: 'Estudio de cosechador TOP', color: '#76B729', pestanas: [
     { id: 'TOP_Evaluaciones', t: 'Evaluaciones' },
     { id: 'TOP_Tiempos', t: 'Tiempos por actividad' },

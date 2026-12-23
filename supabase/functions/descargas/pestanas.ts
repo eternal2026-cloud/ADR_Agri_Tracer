@@ -677,6 +677,27 @@ const UVA_ETAPAS_PLANTA: [string, string, string, string, string][] = [
   ['Espera de abastecimiento a línea', 'fin_descarga', 'ini_abastecimiento', 't_espera_abastecimiento', 'abast'],
 ];
 
+/** Casa Chica (Villacurí): mismas columnas y orden de «BD - TIEMPO DE CICLO CASA CHICA.xlsx». */
+const UVA_CCH = ['SEMANA', 'FECHA', 'CAMPAÑA', 'ZONA', 'FUNDO', 'SECTOR', 'LOTE', 'SUBLOTE', 'PASADA', 'COLOR', 'VARIEDAD', 'GRUPO', '# DE PALLET',
+  'INICIO COSECHA', 'FIN COSECHA', 'T. Cosecha', 'COMENTARIOS COSECHA',
+  'T. espera traslado de jaba', 'INICIO TRASLADO DE JABA', 'FIN TRASLADO DE JABA', 'T. TRASLADO', 'COMENTARIOS TRASLADO', 'T. traslado jaba a pallet',
+  'INICIO ARMADO PALLET', 'FIN ARMADO PALLET', 'T. ARMADO DE PALLET', 'N° JABAS', 'COMENTARIOS ARMADO',
+  'T. espera enzunchado', 'INICIO ENZUNCHADO', 'FIN ENZUNCHADO', 'T. ENZUNCHADO', '# DE ZUNCHOS', 'COMENTARIOS ENZUNCHADO',
+  'T. espera portabin', 'INICIO PORTABIN', 'FIN PORTABIN', 'T. PORTABIN', '# DE PALLET2', '# pallets cargados', '# total de pallets', 'COMENTARIOS PORTABIN',
+  'T. espera lecturado', 'INICIO LECTURADO', 'FIN LECTURADO', 'T. LECTURADO', '# jabas lecturadas', 'COMENTARIOS LECTURADO',
+  'T. espera remontado', 'INICIO REMONTADO', 'FIN REMONTADO', 'T. REMONTADO', '# de jabas remontadas', '# total de jabas', 'COMENTARIOS REMONTADO',
+  'T. espera enzunchado CA', 'INICIO ENZUNCHADO CA', 'FIN DE ENZUNCHADO CA', 'T. ENZUNCHADO CA', '# DE ZUNCHOS CA', 'COMENTARIOS ENZUNCHADO CA',
+  'T. espera de carga', 'INICIO DE CARGA', 'FIN DE CARGA', 'T. CARGA', 'N° pallet totales', 'N° de pallet cargados', 'COMENTARIOS DE CARGA',
+  'T. espera traslado', 'T. CONFORMACIÓN DE CARGA', 'INICIO TRASLADO', 'FIN TRASLADO', 'T. TRASLADO A PLANTA', 'COMENTARIO TRASLADO', 'PLANTA'];
+/** Orden de las etapas (por su número fijo n) en Casa Chica; en los demás fundos n ya es el orden. */
+const ORDEN_CCH = [1, 2, 3, 5, 6, 4, 9, 10, 7, 8];
+const esCasaChica = (f: Fila) => f.origen !== 'planta' && MU(f.fundo || (f.registro || {}).fundo) === 'CASA CHICA';
+/** SECTOR según el lote (hoja DATOS de su BD), por si el registro no lo trae. */
+const sectorCCH = (lote: unknown): string => {
+  const n = Number((/^HU0*(\d+)/.exec(MU(lote)) || [])[1]);
+  return n >= 20 && n <= 24 ? 'ARGELIA' : n >= 25 && n <= 31 ? 'SAN JUDAS' : n >= 32 && n <= 38 ? 'CASA CHICA' : '';
+};
+
 /** Comentario de una etapa o marca: «causa - comentario» (cada uno en su columna, junto a su «T.»). */
 const notaDe = (x: Fila | undefined): string => !x ? '' :
   [x.causa, x.comentario ?? x.com].map((v) => String(v ?? '').trim()).filter(Boolean).join(' - ');
@@ -685,13 +706,17 @@ export function pestanasUva(d: UvaDatos | null): Pestana[] {
   if (!d) return [];
   const cabReg = [...UVA_BASE, ...UVA_BD, ...UVA_EXTRA, ...UVA_PLANTA, ...UVA_CARGA, ...UVA_NOTAS];
   const cabEta = [...UVA_BASE, ...UVA_ETAPAS];
+  const cabCch = [...UVA_BASE, ...UVA_CCH, 'PLACA', ...UVA_EXTRA, ...UVA_PLANTA, 'Último en editar', ...UVA_NOTAS];
   const regs: unknown[][] = [cabReg];
+  const cchs: unknown[][] = [cabCch];
   const etas: unknown[][] = [cabEta];
   const origenTxt = (o: string) => o === 'apk' ? 'APK' : o === 'integra' ? 'Integra' : 'Planta';
   const H = serialFH;
   for (const f of d.filas) {
     const r: Fila = f.registro || {};
-    const et: Fila[] = Array.isArray(f.etapas) ? [...f.etapas].sort((a, b) => Number(a.n) - Number(b.n)) : [];
+    const cch = esCasaChica(f);
+    const pos = (x: Fila) => cch ? ORDEN_CCH.indexOf(Number(x.n)) + 1 : Number(x.n);
+    const et: Fila[] = Array.isArray(f.etapas) ? [...f.etapas].sort((a, b) => pos(a) - pos(b)) : [];
     const E = (i: number): Fila => et.find((x) => Number(x.n) === i + 1) || {};
     const zona = MU(f.zona || r.zona), fundo = MU(f.fundo || r.fundo), planta = MU(f.planta || r.planta || f.planta_destino);
     const esPlanta = f.origen === 'planta';
@@ -718,19 +743,35 @@ export function pestanasUva(d: UvaDatos | null): Pestana[] {
       vNum(f.t_espera_abastecimiento), notaDe(det.abast), f.linea || '', MU(f.planta_destino),
       vNum(f.t_en_planta), vNum(f.t_llegada_desde_carga), notaDe(det.lleg), vNum(f.t_ciclo_completo), f.planta_usuario || '', f.planta_obs || ''];
     const porTxt = ({ campo: 'Campo', planta: 'Planta', camion: 'Mismo camión (placa ± 30 min)' } as Record<string, string>)[f.llegada_por] || '';
-    regs.push([...base, ...bd, ...extra, ...pl, vNum(r.cargaCarg), vNum(r.cargaTot), r.editadoPor || '',
-      porTxt, f.llegada_ref || '']);
+    if (cch) {
+      const N = (n: number) => E(n - 1);
+      const hf = (n: number) => [H(N(n).inicio), H(N(n).fin), vNum(N(n).minutos)];
+      const om = (k: string, n: number, t: string) => r[k] === 'Sí' ? t : notaDe(N(n));
+      cchs.push([...base, vNum(f.semana ?? r.semana), serialF(f.fecha || r.fecha), r.campana || f.campana || '', zona, fundo, r.sector || sectorCCH(r.lote || f.lote),
+        r.lote || f.lote || '', r.sublote || '', vNum(r.pasada), r.color || '', r.variedad || f.variedad || '', r.grupo || f.grupo || '', vNum(r.pallet || f.pallet),
+        ...hf(1), notaDe(N(1)), vNum(N(2).espera), ...hf(2), notaDe(N(2)), vNum(N(2).minutos), ...hf(3), vNum(r.jabas), notaDe(N(3)),
+        vNum(N(5).espera), ...hf(5), vNum(r.zunchos), notaDe(N(5)), vNum(N(6).espera), ...hf(6), vNum(r.pallet || f.pallet), vNum(r.palletsCarg), vNum(r.palletsTot), notaDe(N(6)),
+        vNum(N(4).espera), ...hf(4), vNum(r.jabasLec), notaDe(N(4)),
+        vNum(N(9).espera), ...hf(9), vNum(r.jabasRem), vNum(r.jabasTot), om('sinRemontado', 9, 'No se remontó este pallet'),
+        vNum(N(10).espera), ...hf(10), vNum(r.zunchosCA), om('sinZunchoCA', 10, 'No se hizo el enzunchado en C.A.'),
+        vNum(N(7).espera), ...hf(7), vNum(r.cargaTot), vNum(r.cargaCarg), notaDe(N(7)),
+        vNum(N(8).espera), vNum(r.minConformacion), ...hf(8), notaDe(N(8)), planta,
+        f.placa || r.placa || '', ...extra, ...pl, r.editadoPor || '', porTxt, f.llegada_ref || '']);
+    } else {
+      regs.push([...base, ...bd, ...extra, ...pl, vNum(r.cargaCarg), vNum(r.cargaTot), r.editadoPor || '',
+        porTxt, f.llegada_ref || '']);
+    }
 
     const comun = (n: unknown, etapa: string) => [...base, vNum(f.semana ?? r.semana), serialF(f.fecha || r.fecha), zona, fundo, r.lote || f.lote || '',
       r.variedad || f.variedad || '', r.grupo || f.grupo || '', planta, esPlanta ? (f.estado || '') : (r.estado || 'Cerrado'), n, etapa];
     for (const x of et) {
-      etas.push([...comun(vNum(x.n), x.etapa || ''), H(x.inicio), H(x.fin), vNum(x.minutos), vNum(x.espera), vNum(x.meta), x.enMeta || '',
+      etas.push([...comun(pos(x), x.etapa || ''), H(x.inicio), H(x.fin), vNum(x.minutos), vNum(x.espera), vNum(x.meta), x.enMeta || '',
         x.causa || '', x.comentario || x.com || '', x.editado || '', H(f.campo_recibido)]);
     }
     if (f.vinculado || esPlanta) {
       UVA_ETAPAS_PLANTA.forEach(([nombre, desde, hasta, tramo, k], i) => {
         const dk: Fila = det[k] || {};
-        etas.push([...comun(9 + i, nombre), H(f[desde]), H(f[hasta]), vNum(f[tramo]), '', '', '',
+        etas.push([...comun((cch ? 11 : 9) + i, nombre), H(f[desde]), H(f[hasta]), vNum(f[tramo]), '', '', '',
           dk.causa || '', dk.com || '', dk.editado ? 'Sí' : '', H(f.planta_actualizado)]);
       });
     }
@@ -743,6 +784,7 @@ export function pestanasUva(d: UvaDatos | null): Pestana[] {
   }).filter((x): x is [number, string, string] => !!x);
   return [
     { titulo: 'UVA_Registros', valores: regs, formatos: fmt(cabReg) },
+    { titulo: 'UVA_CasaChica', valores: cchs, formatos: fmt(cabCch) },
     { titulo: 'UVA_Etapas', valores: etas, formatos: fmt(cabEta) },
   ];
 }

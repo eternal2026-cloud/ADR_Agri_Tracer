@@ -1,6 +1,7 @@
 /* ============================================================================
  * registrar.js — CAPTURA SECUENCIAL POR ETAPAS (mismo diseño que Integra Operaciones ·
- * ciclos/captura.js): lista de pallets → asistente de 8 etapas → pantalla de cierre.
+ * ciclos/captura.js): lista de pallets → asistente por etapas → pantalla de cierre.
+ *  · Las etapas dependen del fundo (TC.FLUJOS): 8 en el flujo general, 10 en Casa Chica.
  *  · Se ve UNA etapa a la vez, con el selector de pasos arriba (8 círculos y barra de avance).
  *  · Cada hora tiene su botón «Ahora»; el botón grande inferior siempre dice qué toca marcar.
  *  · Al marcar el fin de una etapa el asistente se queda en ella: el supervisor decide a
@@ -21,24 +22,15 @@
 
 var REG = { vista: 'lista', id: null, idx: 0, filtro: '', _pct: 0 };
 
-/** Campos propios de algunas etapas (columnas de la BD):
- *  [campo, rótulo, tipo, ejemplo, obligatorio (al cerrar), se pide ANTES del fin]. */
-REG.EXTRAS = {
-  arm: [['jabas', 'N° jabas', 'number', '45', true]],
-  lec: [['pallet', 'Código de pallet', 'text', 'ej. 102345', true]],
-  enz: [['zunchos', 'N° de zunchos', 'number', '3', true]],
-  por: [['palletsTot', 'N° total de pallets', 'number', '14', true], ['palletsCarg', 'N° total de pallets cargados', 'number', '14', true]],
-  car: [['cargaCarg', 'N° de pallets cargados', 'number', '14', true], ['cargaTot', 'N° de pallets total', 'number', '14', true], ['placa', 'Placa de camión', 'text', 'CCV39', true]],
-  tra: [['planta', 'Planta destino', 'planta', '', true, true]]
-};
-REG.vacio = function (r, f) { return f[2] === 'number' ? !(Number(r[f[0]]) > 0) : !String(r[f[0]] || '').trim(); };
+/** Campos propios de la etapa (columnas de la BD), según el flujo del fundo: ver TC.FLUJOS. */
+REG.extras = function (r, e) { return TC.flujo(r).extras[e.id] || []; };
 /** Dato que hace falta ANTES de marcar el fin (solo la planta destino) o null. */
 REG.faltaParaFin = function (r, e) {
-  return (REG.EXTRAS[e.id] || []).filter(function (f) { return f[4] && f[5] && REG.vacio(r, f); })[0] || null;
+  return REG.extras(r, e).filter(function (f) { return f[4] && f[5] && TC.vacio(r, f); })[0] || null;
 };
 /** Primer dato de la etapa que falta luego de su fin (se escribe después de marcar el fin) o null. */
 REG.faltaDato = function (r, e) {
-  return (REG.EXTRAS[e.id] || []).filter(function (f) { return f[4] && REG.vacio(r, f); })[0] || null;
+  return REG.extras(r, e).filter(function (f) { return f[4] && TC.vacio(r, f); })[0] || null;
 };
 REG.MAYUS = { placa: true, pallet: true };
 /** Toma lo escrito en los campos de la etapa aunque aún no hayan perdido el foco. */
@@ -52,11 +44,11 @@ REG.leerExtras = function (r) {
  *  si queda poco antes se respeta para que la validación lo marque. */
 REG.horaAISO = function (r, etapa, campo, hhmm) {
   if (!hhmm) return '';
-  var e = TC.E[etapa], x = r.etapas[etapa], ref = null;
+  var e = TC.e(r, etapa), x = r.etapas[etapa], ref = null;
   if (campo === 'fin' && x.ini) ref = new Date(x.ini);
   else {
-    var d0 = e.dep;
-    while (d0 && !ref) { var y = r.etapas[d0]; ref = y.fin ? new Date(y.fin) : (y.ini ? new Date(y.ini) : null); d0 = TC.E[d0].dep; }
+    var d0 = TC.previa(r, e);
+    while (d0 && !ref) { var y = r.etapas[d0]; ref = y.fin ? new Date(y.fin) : (y.ini ? new Date(y.ini) : null); d0 = TC.previa(r, TC.e(r, d0)); }
   }
   var p = hhmm.split(':'), d;
   if (ref) {
@@ -73,8 +65,9 @@ REG.horaAISO = function (r, etapa, campo, hhmm) {
  *  (-1 si el ciclo está completo). */
 REG.proxima = function (r) {
   var libre = -1;
-  for (var i = 0; i < TC.ETAPAS.length; i++) {
-    var e = TC.ETAPAS[i], x = r.etapas[e.id];
+  for (var i = 0, l = TC.etapas(r); i < l.length; i++) {
+    var e = l[i], x = r.etapas[e.id];
+    if (TC.omitida(r, e.id)) continue;
     if (x.ini && !x.fin) return i;
     if (libre < 0 && !x.fin && !TC.bloqueada(r, e)) libre = i;
   }
@@ -85,23 +78,24 @@ REG.siguienteHora = function (r) {
   if (r.estado === 'cerrado') return null;
   var i = REG.proxima(r);
   if (i < 0) return null;
-  var e = TC.ETAPAS[i];
+  var e = TC.etapas(r)[i];
   return { e: e, campo: r.etapas[e.id].ini ? 'fin' : 'ini' };
 };
-REG.rotHora = function (e, campo) { return (campo === 'ini' ? 'Inicio' : 'Fin') + ' ' + e.nombre.toLowerCase(); };
+REG.rotHora = function (e, campo) { return (campo === 'ini' ? 'Inicio' : 'Fin') + ' ' + e.minus; };
 REG.subtitulo = function (r) { return [r.fundo, r.variedad, r.grupo].filter(Boolean).map(DR.esc).join(' · '); };
 REG.datosOrigen = function (r) { return !!(r.fundo && r.lote); };
 /** Unido por N° de pallet (auxiliar de carga): los datos iniciales llegan del ciclo de la otra persona. */
 REG.listo = function (r) { return REG.datosOrigen(r) || !!r.union; };
 /**
- * Qué falta para trabajar en la etapa i (o null): las etapas 1 a 3 no piden nada; desde el
- * Lecturado hacen falta fundo y lote, y desde el Enzunchado también el código de pallet.
+ * Qué falta para trabajar en la etapa i (o null): las etapas 1 a 3 no piden nada; desde la 4.ª hacen
+ * falta fundo y lote y, en el flujo general, después del Lecturado también el código de pallet.
  * {txt, boton, idx (etapa donde se completa), campo}
  */
 REG.requisito = function (r, i) {
-  if (i < TC.E.lec.i) return null;
-  if (!REG.listo(r)) return { txt: 'Completa los datos iniciales (fundo y lote) en la etapa 1 para pasar al Lecturado.', boton: 'Completar datos iniciales', idx: 0, campo: r.fundo ? '#inLote' : '#inFundo' };
-  if (i > TC.E.lec.i && !String(r.pallet || '').trim()) return { txt: 'Escribe el código de pallet en la etapa 4 · Lecturado.', boton: 'Escribir código de pallet', idx: TC.E.lec.i, campo: '[data-x="pallet"]' };
+  if (i < 3) return null;
+  var l = TC.etapas(r), desde = TC.flujo(r).palletDesde, p = desde ? TC.e(r, desde) : null;
+  if (!REG.listo(r)) return { txt: 'Completa los datos iniciales (fundo y lote) en la etapa 1 para pasar a ' + l[3].nombre + '.', boton: 'Completar datos iniciales', idx: 0, campo: r.fundo ? '#inLote' : '#inFundo' };
+  if (p && i > p.i && !String(r.pallet || '').trim()) return { txt: 'Escribe el código de pallet en la etapa ' + p.pos + ' · ' + p.nombre + '.', boton: 'Escribir código de pallet', idx: p.i, campo: '[data-x="pallet"]' };
   return null;
 };
 
@@ -120,9 +114,10 @@ REG.abrir = function (id, idx) {
   if (r.estado === 'cerrado') REG.vista = 'fin';
   else {
     REG.vista = 'wiz'; var p = REG.proxima(r);
-    REG.idx = idx !== undefined ? idx : p < 0 ? TC.ETAPAS.length - 1 : p;
+    REG.idx = idx !== undefined ? idx : p < 0 ? TC.etapas(r).length - 1 : p;
     var q = REG.requisito(r, REG.idx);
     if (q && idx === undefined) REG.idx = q.idx;
+    REG.et = TC.etapas(r)[REG.idx].id;
   }
   REG._pct = 0;
   APP.ir('registrar');
@@ -144,15 +139,15 @@ REG.motivoTarjeta = function (r, soloVer) {
   return '<div class="cc-sub" style="color:var(--alerta);white-space:normal;text-align:left">' + DR.esc(txt) + '</div>';
 };
 REG.tarjetaHtml = function (r, i, l, soloVer) {
-  var idx = REG.proxima(r), et = idx > -1 ? TC.ETAPAS[idx] : null, cerrado = r.estado === 'cerrado';
-  var seg = TC.ETAPAS.map(function (e, i) {
+  var etapas = TC.etapas(r), idx = REG.proxima(r), et = idx > -1 ? etapas[idx] : null, cerrado = r.estado === 'cerrado';
+  var seg = etapas.map(function (e, i) {
     var x = r.etapas[e.id];
-    return '<i class="' + (x.fin ? 'hecho' : (i === idx || (x.ini && !x.fin) ? 'actual' : '')) + '" style="--c:' + e.color + '"></i>';
+    return '<i class="' + (TC.omitida(r, e.id) ? 'omitido' : x.fin ? 'hecho' : (i === idx || (x.ini && !x.fin) ? 'actual' : '')) + '" style="--c:' + e.color + '"></i>';
   }).join('');
   var sig = soloVer === true ? null : REG.siguienteHora(r), c = TC.calcular(r), color = et ? et.color : 'var(--dr-verde)';
   var vivo = et && r.etapas[et.id].ini && !r.etapas[et.id].fin;
   var pie = cerrado ? '<span><b>Cerrado</b> · ' + (c.total !== null ? DR.num(c.total, 0) + ' min de ciclo' : 'ver detalle') + '</span>'
-    : et ? '<span>Etapa ' + (idx + 1) + ' de 8 · ' + (vivo ? 'En curso: ' : 'Siguiente: ') + '<b>' + et.nombre + '</b></span>'
+    : et ? '<span>Etapa ' + (idx + 1) + ' de ' + etapas.length + ' · ' + (vivo ? 'En curso: ' : 'Siguiente: ') + '<b>' + et.nombre + '</b></span>'
     : '<span><b>Etapas completas</b> · falta cerrar</span>';
   return '<div class="ciclo-item' + (sig ? ' con-rapido' : '') + '" style="--c:' + color + '">' +
     '<button type="button" class="ciclo-card" data-id="' + r.id + '">' +
@@ -160,7 +155,7 @@ REG.tarjetaHtml = function (r, i, l, soloVer) {
         '<span class="cc-codigo">' + DR.esc(TC.titulo(r)) + '</span></span><span class="cc-hace">' +
         (vivo ? '<span class="vivo" data-ini="' + r.etapas[et.id].ini + '">' + DR.crono(r.etapas[et.id].ini) + '</span>' : DR.hace(r.actualizado)) + '</span></div>' +
       '<div class="cc-sub">' + (REG.subtitulo(r) || 'Sin fundo') + (soloVer === true ? ' · ' + DR.esc(r.registrador || '—') + ' · equipo ' + DR.esc(r.dispositivo || (NUBE.ORIGEN[r.origen] || '')) : '') + '</div>' +
-      '<div class="cc-pasos">' + seg + '</div>' +
+      '<div class="cc-pasos" style="--np:' + etapas.length + '">' + seg + '</div>' +
       '<div class="cc-sig">' + pie + DR.ICO.adelante + '</div>' + REG.motivoTarjeta(r, soloVer) + '</button>' +
     (sig ? '<button type="button" class="cc-rapido" data-rapido="' + r.id + '">' + DR.ICO.reloj +
       '<span>Marcar <b>' + DR.esc(REG.rotHora(sig.e, sig.campo).toLowerCase()) + '</b> ahora</span></button>' : '') +
@@ -176,7 +171,7 @@ REG.enlazarTarjetas = function (raiz, repintar) {
       var q = REG.requisito(r, sig.e.i);
       if (q) { DR.toast(q.txt, 'info'); REG.abrir(r.id, q.idx); return; }
       var falta = sig.campo === 'fin' && REG.faltaParaFin(r, sig.e);
-      if (falta) { DR.toast('Antes de terminar ' + sig.e.nombre.toLowerCase() + ' indica: ' + falta[1] + '.', 'info'); REG.abrir(r.id, sig.e.i); return; }
+      if (falta) { DR.toast('Antes de terminar ' + sig.e.minus + ' indica: ' + falta[1] + '.', 'info'); REG.abrir(r.id, sig.e.i); return; }
       var antes = r.etapas[sig.e.id][sig.campo];
       r.etapas[sig.e.id][sig.campo] = new Date().toISOString();
       var imposible = TC.horaImposible(r);
@@ -197,14 +192,16 @@ REG.enlazarTarjetas = function (raiz, repintar) {
 REG.pintarLista = function (cont) {
   REG.vista = 'lista'; REG.quitarBarra();
   var hoy = DR.hoyISO(), antes = NUBE.hora, nombre = (TC.cfg.usuario || '').split(' ')[0];
-  var o = RES.resumir(NUBE.todos().filter(function (r) { return r.fecha === hoy; }));
+  // Casa Chica tiene otras etapas: su promedio va al lado, nunca mezclado con el de los demás fundos.
+  var regsHoy = NUBE.todos().filter(function (r) { return r.fecha === hoy; }), o = RES.resumir(regsHoy);
+  var deHoy = RES.flujos(regsHoy).map(function (f) { return { f: f, p: RES.resumir(RES.delFlujo(regsHoy, f)).prom }; }).filter(function (x) { return x.p !== null; });
   cont.innerHTML = '<div class="vista">' +
     '<div class="saludo entra"><div id="uviInicio" class="uvi-caja">' + MASCOTA.svg() + '</div><div><h1>¡Hola, ' + DR.esc(nombre) + '!</h1>' +
       '<p id="fraseInicio">' + MASCOTA.FRASES[0] + '</p></div></div>' +
     '<button class="btn verde bloque grande entra" id="btnNuevoPallet" type="button">' + DR.ICO.mas + '<span>Iniciar nuevo pallet</span></button>' +
     '<button class="btn bloque entra" id="btnUnirse" type="button" style="margin-top:8px">' + DR.ICO.lupa + '<span>Unirse a un pallet por su N° (carga en adelante)</span></button>' +
     '<div class="kpis entra" style="margin-top:14px"><div class="kpi"><b>' + o.n + '</b><span>Cerrados hoy (todos)</span></div>' +
-      '<div class="kpi"><b>' + (o.prom !== null ? DR.num(o.prom, 1) : '—') + '</b><span>Ciclo prom. hoy (min)</span></div>' +
+      '<div class="kpi"><b>' + (deHoy.length ? deHoy.map(function (x) { return DR.num(x.p, deHoy.length > 1 ? 0 : 1); }).join(' / ') : '—') + '</b><span>' + (deHoy.length > 1 ? 'Ciclo prom. hoy: general / Casa Chica' : 'Ciclo prom. hoy (min)') + '</span></div>' +
       '<div class="kpi"><b>' + (o.pctMeta !== null ? DR.num(o.pctMeta) + '%' : '—') + '</b><span>Dentro de meta</span></div></div>' +
     '<div id="syncLista" class="entra"></div>' +
     '<div class="buscador entra" style="margin-top:14px">' + DR.ICO.lupa + '<input id="inBuscar" type="search" placeholder="Buscar lote, fundo, placa o grupo…" autocomplete="off" value="' + DR.esc(REG.filtro) + '"></div>' +
@@ -249,11 +246,11 @@ REG.reloj = function () {
 /* ================================================ ASISTENTE POR ETAPAS */
 REG.pasosHtml = function (r) {
   var prox = REG.proxima(r);
-  return TC.ETAPAS.map(function (e, i) {
+  return TC.etapas(r).map(function (e, i) {
     var x = r.etapas[e.id], hecho = !!x.fin, actual = i === REG.idx;
-    var accesible = actual || hecho || !TC.bloqueada(r, e) || i === prox;
-    return '<button type="button" class="paso' + (hecho ? ' hecho' : '') + (actual ? ' actual' : '') + (x.ini && !x.fin ? ' corriendo' : '') + '" data-paso="' + i + '" style="--c:' + e.color + '"' +
-      (accesible ? '' : ' disabled') + ' aria-label="' + e.nombre + '"><i>' + (hecho && !actual ? DR.ICO.check : (i + 1)) + '</i><span>' + e.corto + '</span></button>';
+    var om = TC.omitida(r, e.id), accesible = actual || om || hecho || !TC.bloqueada(r, e) || i === prox;
+    return '<button type="button" class="paso' + (hecho ? ' hecho' : '') + (actual ? ' actual' : '') + (om ? ' omitido' : '') + (x.ini && !x.fin ? ' corriendo' : '') + '" data-paso="' + i + '" style="--c:' + e.color + '"' +
+      (accesible ? '' : ' disabled') + ' aria-label="' + (i + 1) + '. ' + e.nombre + (om ? ' (no se hizo)' : '') + '"><i>' + (om ? '–' : hecho && !actual ? DR.ICO.check : (i + 1)) + '</i><span>' + e.corto + '</span></button>';
   }).join('');
 };
 
@@ -279,11 +276,13 @@ REG.origenHtml = function (r) {
     ? '<select id="inGrupo"><option value="">— Elegir —</option>' + lideres.map(function (g) { return opt(g, r.grupo); }).join('') + '</select>'
     : '<input id="inGrupo" list="dlGrupos" maxlength="50" autocomplete="off" value="' + DR.esc(r.grupo) + '" placeholder="ej. TOMÁS MENDOZA">' +
       '<datalist id="dlGrupos">' + TC.grupos().map(function (g) { return '<option value="' + DR.esc(g) + '">'; }).join('') + '</datalist>';
+  var fl = TC.flujo(r), cch = fl.id === 'cch', sector = CAT.sector(r.fundo, r.lote);
   return '<div class="datos">' +
-    '<p class="ayuda-campo ancho" style="margin:0">No hacen falta para las etapas 1 a 3: complétalos antes de pasar al Lecturado. El código de pallet va en la etapa 4.</p>' +
+    '<p class="ayuda-campo ancho" style="margin:0">No hacen falta para las etapas 1 a 3: complétalos antes de pasar a ' + fl.etapas[3].nombre + '.' +
+      (cch ? ' <b>Casa Chica tiene su propio ciclo de ' + fl.etapas.length + ' etapas</b>, con remontado y segundo enzunchado.' : ' El código de pallet va en la etapa ' + TC.E.lec.pos + '.') + '</p>' +
     '<div class="campo"><label for="inFundo">Fundo<em>desde etapa 4</em></label><select id="inFundo"><option value="">— Elegir —</option>' + fundos.map(function (f) { return opt(f, r.fundo); }).join('') + '</select></div>' +
-    '<div class="campo"><label for="inLote">Lote<em>desde etapa 4</em></label><input id="inLote" list="dlLotes" maxlength="12" autocomplete="off" value="' + DR.esc(r.lote) + '" placeholder="ej. YU8">' +
-      '<datalist id="dlLotes">' + lotes.map(function (l) { return '<option value="' + DR.esc(l) + '">'; }).join('') + '</datalist></div>' +
+    '<div class="campo"><label for="inLote">Lote<em>desde etapa 4</em></label><input id="inLote" list="dlLotes" maxlength="12" autocomplete="off" value="' + DR.esc(r.lote) + '" placeholder="' + (cch ? 'ej. HU32' : 'ej. YU8') + '">' +
+      '<datalist id="dlLotes">' + lotes.map(function (l) { return '<option value="' + DR.esc(l) + '">'; }).join('') + '</datalist>' + (sector ? '<div class="ayuda-campo">Sector ' + sector + '</div>' : '') + '</div>' +
     '<div class="campo"><label for="inVariedad">Variedad</label><input id="inVariedad" list="dlVar" maxlength="40" autocomplete="off" value="' + DR.esc(r.variedad) + '">' +
       '<datalist id="dlVar">' + CAT.variedades().map(function (v) { return '<option value="' + DR.esc(v) + '">'; }).join('') + '</datalist></div>' +
     '<div class="campo"><label>Color</label><div class="opciones" id="selColor">' + CAT.COLORES.map(function (c) {
@@ -298,14 +297,20 @@ REG.origenHtml = function (r) {
 REG.PASADAS = [1, 2, 3, 4, 5, 6];
 
 REG.extrasHtml = function (r, e) {
-  var l = REG.EXTRAS[e.id] || [];
-  if (!l.length) return '';
+  var l = REG.extras(r, e);
+  if (!l.length || TC.omitida(r, e.id)) return '';
   var x = r.etapas[e.id], antes = l.some(function (f) { return f[5]; });
   return '<div class="sep-titulo">Datos de la etapa' + (antes ? '' : x.fin ? ' · escríbelos ahora' : ' · luego del fin') + '</div><div class="datos' + (!antes && x.fin && REG.faltaDato(r, e) ? ' datos-pendientes' : '') + '">' + l.map(function (f) {
     if (f[2] === 'planta') return '<div class="campo ancho"><label>' + f[1] + '<em>obligatorio</em></label><div class="opciones" data-x-opc="planta">' +
       PERM.plantas().map(function (p) { return '<button type="button" class="opcion' + (r.planta === p ? ' activa' : '') + '" data-valor="' + DR.esc(p) + '">' + DR.esc(p) + '</button>'; }).join('') + '</div></div>';
     return '<div class="campo' + (f[0] === 'pallet' ? ' ancho' : '') + '"><label>' + f[1] + (f[4] ? '<em>obligatorio</em>' : '') + '</label><input data-x="' + f[0] + '" type="' + (f[2] === 'number' ? 'number' : 'text') + '" inputmode="' + (f[2] === 'number' ? 'decimal' : 'text') + '"' + (f[2] === 'number' ? ' step="any"' : '') + ' min="0" maxlength="' + (f[0] === 'pallet' ? 20 : 12) + '" autocomplete="off" placeholder="' + f[3] + '" value="' + DR.esc(r[f[0]]) + '"' + (REG.MAYUS[f[0]] ? ' style="text-transform:uppercase"' : '') + '></div>';
-  }).join('') + (e.id === 'lec' ? '<div class="ancho" id="avisoPallet">' + REG.avisoPallet(r) + '</div>' : '') + '</div>';
+  }).join('') + (l.some(function (f) { return f[0] === 'pallet'; }) ? '<div class="ancho" id="avisoPallet">' + REG.avisoPallet(r) + '</div>' : '') + '</div>';
+};
+
+/** Interruptor «no se hizo» de las etapas opcionales de Casa Chica. */
+REG.omitirHtml = function (r, e) {
+  var o = TC.flujo(r).id === 'cch' && TC.OPCIONALES[e.id];
+  return o ? '<label class="omitir"><input type="checkbox" id="chkOmitir"' + (TC.omitida(r, e.id) ? ' checked' : '') + '><span><b>' + o[1] + '</b><small>El ciclo sigue sin esta etapa y no cuenta como faltante.</small></span></label>' : '';
 };
 
 REG.notaHtml = function (r, e) {
@@ -317,28 +322,36 @@ REG.notaHtml = function (r, e) {
 };
 
 REG.pintarWiz = function (cont, r, direccion) {
-  var e = TC.ETAPAS[REG.idx], x = r.etapas[e.id], c = TC.calcular(r), k = c.etapas[e.id];
-  var prox = REG.proxima(r), req = REG.requisito(r, REG.idx), bloq = TC.bloqueada(r, e) || !!req;
-  var pct = prox < 0 ? 100 : Math.round(TC.ETAPAS.filter(function (y) { return r.etapas[y.id].fin; }).length / (TC.ETAPAS.length) * 100);
+  // Si cambió el flujo con la etapa abierta (se eligió Casa Chica o llegó el fundo de otro equipo), se sigue en la misma etapa.
+  var etapas = TC.etapas(r), e = etapas[REG.idx];
+  if (!e || (REG.et && e.id !== REG.et)) { e = etapas.filter(function (y) { return y.id === REG.et; })[0] || etapas[0]; REG.idx = e.i; }
+  REG.et = e.id;
+  var omitida = TC.omitida(r, e.id), previa = TC.E[TC.previa(r, e)] || {}, activas = TC.activas(r);
+  var x = r.etapas[e.id], c = TC.calcular(r), k = c.etapas[e.id];
+  var prox = REG.proxima(r), req = REG.requisito(r, REG.idx), bloq = omitida || TC.bloqueada(r, e) || !!req;
+  var pct = prox < 0 ? 100 : Math.round(activas.filter(function (y) { return r.etapas[y.id].fin; }).length / activas.length * 100);
   var vivo = x.ini && !x.fin;
-  var espera = k.espera === 0 && e.libre ? '<span class="pill">En paralelo con ' + DR.esc(TC.E[e.dep].nombre) + ' (sin espera)</span>'
-    : k.espera !== null ? '<span class="pill' + (k.espera < 0 ? ' rojo' : (k.espera > (TC.cfg.metas.espera || 1e9) ? ' naranja' : '')) + '">Espera desde ' + DR.esc(TC.E[e.dep].corto) + ': ' + DR.dur(k.espera) + '</span>' : '';
-  var estado = x.fin ? '<span class="pill verde">Completada · ' + DR.dur(k.min) + (k.meta ? (k.min <= k.meta ? ' · en meta' : ' · sobre meta ' + k.meta + ' min') : '') + '</span>'
+  var espera = k.espera === 0 && e.libre ? '<span class="pill">En paralelo con ' + DR.esc(previa.nombre) + ' (sin espera)</span>'
+    : k.espera !== null ? '<span class="pill' + (k.espera < 0 ? ' rojo' : (k.espera > (TC.cfg.metas.espera || 1e9) ? ' naranja' : '')) + '">Espera desde ' + DR.esc(previa.corto) + ': ' + DR.dur(k.espera) + '</span>' : '';
+  var estado = omitida ? '<span class="pill">No se hizo en este pallet</span>' : x.fin ? '<span class="pill verde">Completada · ' + DR.dur(k.min) + (k.meta ? (k.min <= k.meta ? ' · en meta' : ' · sobre meta ' + k.meta + ' min') : '') + '</span>'
     : vivo ? '<span class="pill azul">En curso · <b class="vivo" data-ini="' + x.ini + '">' + DR.crono(x.ini) + '</b>' + (k.meta ? ' · meta ' + k.meta + ' min' : '') + '</span>'
-    : bloq ? '<span class="pill">' + (req ? DR.esc(req.txt) : 'Se habilita al terminar ' + DR.esc(TC.E[e.dep].nombre)) + '</span>' : '';
+    : bloq ? '<span class="pill">' + (req ? DR.esc(req.txt) : 'Se habilita al terminar ' + DR.esc(previa.nombre)) + '</span>' : '';
 
   var horas = '<div class="horas">' + REG.horaHtml(r, e, 'ini', bloq) + REG.horaHtml(r, e, 'fin', bloq || !x.ini) + '</div>';
-  var cuerpo = (e.id === 'cos' ? horas + '<div class="sep-titulo">Datos iniciales del ciclo</div>' + REG.origenHtml(r) : horas + REG.extrasHtml(r, e)) +
+  var cuerpo = (e.id === 'cos' ? horas + '<div class="sep-titulo">Datos iniciales del ciclo</div>' + REG.origenHtml(r) : REG.omitirHtml(r, e) + (omitida ? '' : horas) + REG.extrasHtml(r, e)) +
     (r.union && !REG.datosOrigen(r) ? '<div class="aviso" style="margin-top:10px">Unido por N° de pallet: fundo, lote y las etapas anteriores llegan del celular que inició el ciclo cuando suba sus datos.</div>' : '') +
-    REG.notaHtml(r, e);
+    (omitida ? '' : REG.notaHtml(r, e));
+  var grupos = TC.flujo(r).grupos;
 
   REG.quitarBarra();
   cont.innerHTML = '<div class="vista">' +
     '<div class="wiz-cab"><button type="button" class="wiz-volver" id="btnVolver">' + DR.ICO.atras + '<span>Pallets</span></button>' +
-      '<div class="wiz-id"><b>' + DR.esc(r.lote || r.pallet ? TC.titulo(r) : 'Nuevo pallet') + '</b><span>' + (REG.subtitulo(r) || 'Fundo y lote: antes del Lecturado') + '</span></div></div>' +
-    '<div class="pasos"><div class="pasos-pista"><div class="pasos-relleno" id="pasosRelleno" style="width:' + REG._pct + '%"></div></div>' + REG.pasosHtml(r) + '</div>' +
+      '<div class="wiz-id"><b>' + DR.esc(r.lote || r.pallet ? TC.titulo(r) : 'Nuevo pallet') + '</b><span>' + (REG.subtitulo(r) || 'Fundo y lote: antes de la etapa 4') + '</span></div></div>' +
+    '<div class="pasos-caja' + (grupos ? ' larga' : '') + '" id="pasosCaja" style="--np:' + etapas.length + '">' +
+      (grupos ? '<div class="pasos-grupos">' + grupos.map(function (g) { return '<span style="grid-column:span ' + g[1] + '">' + g[0] + '</span>'; }).join('') + '</div>' : '') +
+      '<div class="pasos"><div class="pasos-pista"><div class="pasos-relleno" id="pasosRelleno" style="width:' + REG._pct + '%"></div></div>' + REG.pasosHtml(r) + '</div></div>' +
     '<section class="etapa" id="etapaCard" style="--c:' + e.color + '">' +
-      '<div class="etapa-cab"><span class="etapa-num">Etapa ' + (REG.idx + 1) + ' de 8</span><h2>' + e.nombre + '</h2><p class="etapa-desc">' + e.desc + '</p>' +
+      '<div class="etapa-cab"><span class="etapa-num">Etapa ' + (REG.idx + 1) + ' de ' + etapas.length + '</span><h2>' + e.nombre + '</h2><p class="etapa-desc">' + e.desc + '</p>' +
         '<div class="pills">' + estado + espera + '</div></div>' + cuerpo +
       '<div class="avisos" id="avisosEtapa"></div></section>' +
     '<div class="resumen-ciclo entra-no"><div><b>' + (c.total !== null ? DR.num(c.total, 0) : DR.num(c.suma + Math.max(0, c.esperas), 0)) + '</b><span>' + (c.total !== null ? 'Ciclo total (min)' : 'Acumulado (min)') + '</span></div>' +
@@ -351,6 +364,9 @@ REG.pintarWiz = function (cont, r, direccion) {
   REG.revisar(r, e);
   REG.reloj();
   if (direccion) cont.scrollTop = 0;
+  // Con más etapas que ancho de pantalla: la etapa abierta queda al centro.
+  var caja = DR.$('#pasosCaja'), pa = DR.$('.paso.actual', caja);
+  if (grupos && pa) caja.scrollLeft = pa.offsetLeft - (caja.clientWidth - pa.offsetWidth) / 2;
   var relleno = DR.$('#pasosRelleno');
   if (!DR.anima) { relleno.style.width = pct + '%'; REG._pct = pct; return; }
   anime({ targets: relleno, width: pct + '%', duration: 750, easing: 'easeOutCubic' });
@@ -367,7 +383,7 @@ REG.revisar = function (r, e) {
   var x = r.etapas[e.id], pf = TC.finPrevio(r, e);
   var poner = function (campo, txt) { var a = DR.$('[data-aviso="' + e.id + '|' + campo + '"]'); if (a) { a.textContent = txt; a.parentNode.classList.toggle('con-aviso', !!txt); } };
   poner('ini', pf && !e.libre && x.ini && new Date(x.ini) < new Date(pf)
-    ? 'Empieza antes de terminar ' + TC.E[e.dep].nombre + ' (' + DR.hhmm(pf) + ').' + (String(x.com || '').trim() ? ' Explicado en el comentario.' : ' Corrige la hora o explica el motivo en el comentario.') : '');
+    ? 'Empieza antes de terminar ' + TC.E[TC.previa(r, e)].nombre + ' (' + DR.hhmm(pf) + ').' + (String(x.com || '').trim() ? ' Explicado en el comentario.' : ' Corrige la hora o explica el motivo en el comentario.') : '');
   poner('fin', x.ini && x.fin && new Date(x.fin) < new Date(x.ini) ? 'El fin es anterior al inicio.' : '');
   var av = DR.$('#avisosEtapa');
   if (av && e.id === 'cos') {
@@ -382,11 +398,12 @@ REG.ponerBarra = function (r, e, bloq) {
   var x = r.etapas[e.id], prox = REG.proxima(r), modo, txt, ico = '';
   var req = REG.requisito(r, REG.idx), dato = x.fin && REG.faltaDato(r, e);
   if (req) { modo = 'req'; txt = req.boton; ico = DR.ICO.adelante; }
-  else if (bloq) { modo = 'ir'; txt = 'Ir a ' + TC.ETAPAS[Math.max(0, prox)].nombre; ico = DR.ICO.adelante; }
-  else if (!x.ini) { modo = 'ini'; txt = 'Marcar inicio de ' + e.nombre.toLowerCase(); ico = DR.ICO.play; }
-  else if (!x.fin) { modo = 'fin'; txt = 'Marcar fin de ' + e.nombre.toLowerCase(); ico = DR.ICO.stop; }
+  else if (prox < 0) { modo = dato ? 'dato' : 'cerrar'; txt = dato ? 'Escribe: ' + dato[1] : 'Cerrar registro'; ico = dato ? '' : DR.ICO.check; }
+  else if (bloq) { modo = 'ir'; txt = (TC.omitida(r, e.id) ? 'Siguiente: ' : 'Ir a ') + TC.etapas(r)[Math.max(0, prox)].nombre; ico = DR.ICO.adelante; }
+  else if (!x.ini) { modo = 'ini'; txt = 'Marcar inicio de ' + e.minus; ico = DR.ICO.play; }
+  else if (!x.fin) { modo = 'fin'; txt = 'Marcar fin de ' + e.minus; ico = DR.ICO.stop; }
   else if (dato) { modo = 'dato'; txt = 'Escribe: ' + dato[1]; }
-  else if (prox > -1) { modo = 'ir'; txt = 'Siguiente: ' + TC.ETAPAS[prox].nombre; ico = DR.ICO.adelante; }
+  else if (prox > -1) { modo = 'ir'; txt = 'Siguiente: ' + TC.etapas(r)[prox].nombre; ico = DR.ICO.adelante; }
   else { modo = 'cerrar'; txt = 'Cerrar registro'; ico = DR.ICO.check; }
   b.innerHTML = '<button type="button" class="btn grande ' + (modo === 'fin' ? 'naranja' : modo === 'cerrar' ? 'verde' : 'primario') + '" id="btnAccion" data-modo="' + modo + '" style="--c:' + e.color + '">' + ico + '<span>' + DR.esc(txt) + '</span></button>';
   document.body.appendChild(b);
@@ -484,7 +501,7 @@ REG.unirse = function () {
         r.pallet = q.replace(/\s+/g, '').toUpperCase(); r.union = true; r.fecha = hoy;
         REG.guardar(r); DR.cerrarHoja();
         DR.toast('Pallet ' + r.pallet + ' creado: sigue desde la Carga. Integra lo une al ciclo de ese pallet al subir.', 'ok');
-        REG.abrir(r.id, TC.E.car.i);
+        REG.abrir(r.id, TC.e(r, 'car').i);
       };
       pintar();
       NUBE.cargar(true).then(function () { if (DR.$('#unLista')) pintar(); });
@@ -494,7 +511,7 @@ REG.unirse = function () {
 
 REG.irEtapa = function (r, i) {
   var dir = i > REG.idx ? 1 : -1;
-  REG.idx = i;
+  REG.idx = i; REG.et = TC.etapas(r)[i].id;
   REG.pintarWiz(DR.$('#contenido'), r, dir);
 };
 
@@ -507,7 +524,7 @@ REG.marcar = function (r, e, campo) {
     REG.leerExtras(r);
     var falta = REG.faltaParaFin(r, e);
     if (falta) {
-      DR.toast('Antes de terminar ' + e.nombre.toLowerCase() + ' indica: ' + falta[1] + '.', 'error');
+      DR.toast('Antes de terminar ' + e.minus + ' indica: ' + falta[1] + '.', 'error');
       var c = DR.$('[data-x="' + falta[0] + '"]') || DR.$('[data-x-opc="' + falta[0] + '"]');
       if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (c.focus) c.focus(); }
       return;
@@ -524,7 +541,7 @@ REG.marcar = function (r, e, campo) {
   DR.toast(REG.rotHora(e, campo) + ' · ' + DR.hhmm(r.etapas[e.id][campo]) + ' guardado.', 'ok');
   var fila = DR.$('[data-hora="' + e.id + '|' + campo + '"]');
   if (fila && DR.anima) anime({ targets: fila, scale: [0.96, 1], duration: 420, easing: 'easeOutBack' });
-  if (campo === 'fin' && e.id === 'arm') DR.toast('Pallet armado: Lecturado habilitado.', 'info');
+  if (campo === 'fin' && e.id === 'arm') DR.toast('Pallet armado: ' + TC.etapas(r)[3].nombre + ' habilitado.', 'info');
   REG.pintarWiz(DR.$('#contenido'), r, 0);
   // Los datos de la etapa se escriben luego del fin: se lleva al primero que falta.
   if (campo === 'fin' && REG.faltaDato(r, e)) { DR.toast('Ahora escribe: ' + REG.faltaDato(r, e)[1] + '.', 'info'); REG.enfocarDato(r, e); }
@@ -535,7 +552,7 @@ REG.cerrar = function (r) {
   if (prob) {
     DR.toast(prob, 'error');
     // «Falta completar la etapa 3 · …», «… (etapa Portabin).» o datos del origen (etapa Cosecha).
-    var m = /etapa (\d)/.exec(prob), n = /\(etapa ([^)]+)\)/.exec(prob), en = n && TC.ETAPAS.filter(function (x) { return x.nombre === n[1]; })[0];
+    var m = /etapa (\d+)/.exec(prob), n = /\(etapa ([^)]+)\)/.exec(prob), en = n && TC.etapas(r).filter(function (x) { return x.nombre === n[1]; })[0];
     var i = m ? +m[1] - 1 : en ? en.i : /datos iniciales|fundo|lote|variedad|grupo/i.test(prob) ? 0 : REG.idx;
     if (i !== REG.idx) REG.irEtapa(r, i); else REG.pintarWiz(DR.$('#contenido'), r, 0);
     DR.$('#avisosEtapa').innerHTML = '<div class="aviso alerta">' + DR.esc(prob) + '</div>';
@@ -558,14 +575,14 @@ REG.enlazarWiz = function (cont, r, e) {
     };
   });
   DR.$$('.hora-ahora', cont).forEach(function (b) {
-    b.onclick = function () { var p = b.getAttribute('data-ahora').split('|'); REG.marcar(r, TC.E[p[0]], p[1]); };
+    b.onclick = function () { var p = b.getAttribute('data-ahora').split('|'); REG.marcar(r, TC.e(r, p[0]), p[1]); };
   });
   DR.$$('.hora input[type=time]', cont).forEach(function (inp) {
     inp.onchange = function () {
       var id = inp.getAttribute('data-e'), f = inp.getAttribute('data-f');
       REG.leerExtras(r);
-      var falta = f === 'fin' && inp.value && REG.faltaParaFin(r, TC.E[id]);
-      if (falta) { DR.toast('Antes de terminar ' + TC.E[id].nombre.toLowerCase() + ' indica: ' + falta[1] + '.', 'error'); inp.value = DR.hhmm(r.etapas[id].fin); return; }
+      var falta = f === 'fin' && inp.value && REG.faltaParaFin(r, TC.e(r, id));
+      if (falta) { DR.toast('Antes de terminar ' + TC.E[id].minus + ' indica: ' + falta[1] + '.', 'error'); inp.value = DR.hhmm(r.etapas[id].fin); return; }
       var previo = { ini: r.etapas[id].ini, fin: r.etapas[id].fin };
       r.etapas[id][f] = REG.horaAISO(r, id, f, inp.value);
       if (f === 'ini' && !inp.value) r.etapas[id].fin = '';
@@ -585,6 +602,14 @@ REG.enlazarWiz = function (cont, r, e) {
       REG.pintarWiz(cont, r, 0);
     };
   });
+  if (DR.$('#chkOmitir')) DR.$('#chkOmitir').onchange = function () {
+    var k = TC.OPCIONALES[e.id][0], x = r.etapas[e.id], chk = this;
+    var poner = function (v) { r[k] = v; guardar(); ALERTAS.sync(r); REG.pintarWiz(cont, r, 0); };
+    if (!chk.checked) { poner(''); return; }
+    if (!x.ini && !x.fin) { poner('Sí'); return; }
+    chk.checked = false;
+    DR.confirmar(TC.OPCIONALES[e.id][1], 'Esta etapa ya tiene horas marcadas. Si no se hizo, se borran.', 'Borrar horas', function () { x.ini = x.fin = ''; x.editado = false; poner('Sí'); }, true);
+  };
   DR.$$('[data-causa]', cont).forEach(function (s) { s.onchange = function () { r.etapas[e.id].causa = s.value; guardar(); }; });
   DR.$$('[data-com]', cont).forEach(function (t) {
     t.oninput = function () { r.etapas[e.id].com = t.value; guardar(); };
@@ -661,11 +686,11 @@ REG.enlazarWiz = function (cont, r, e) {
 REG.pintarFin = function (cont, r) {
   REG.quitarBarra();
   cont.scrollTop = 0;
-  var c = TC.calcular(r), max = 1;
-  TC.ETAPAS.forEach(function (e) { var k = c.etapas[e.id]; max = Math.max(max, (k.min || 0) + Math.max(0, k.espera || 0)); });
-  var barras = TC.ETAPAS.map(function (e) {
+  var c = TC.calcular(r), max = 1, activas = TC.activas(r);
+  activas.forEach(function (e) { var k = c.etapas[e.id]; max = Math.max(max, (k.min || 0) + Math.max(0, k.espera || 0)); });
+  var barras = activas.map(function (e) {
     var k = c.etapas[e.id], w = Math.max(0, k.espera || 0), t = k.min || 0;
-    return '<div class="tramo"><div class="tramo-cab"><span><i style="background:' + e.color + '"></i>' + e.n + '. ' + e.nombre + '</span><b>' + DR.num(t, 0) + ' min' +
+    return '<div class="tramo"><div class="tramo-cab"><span><i style="background:' + e.color + '"></i>' + e.pos + '. ' + e.nombre + '</span><b>' + DR.num(t, 0) + ' min' +
       (k.espera !== null ? ' <small>' + (k.espera < 0 ? '· espera ' + DR.num(k.espera, 0) : '+ ' + DR.num(w, 0) + ' espera') + '</small>' : '') + '</b></div>' +
       '<div class="tramo-barra">' + (w ? '<span class="barra-valor" data-ancho="' + (w / max * 100) + '" style="background:var(--espera)"></span>' : '') +
       '<span class="barra-valor" data-ancho="' + (t / max * 100) + '" style="background:' + e.color + '"></span></div></div>';
@@ -685,7 +710,7 @@ REG.pintarFin = function (cont, r) {
   DR.$('#btnFinLista').onclick = REG.aLista;
   DR.$('#btnCorregir').onclick = function () {
     DR.confirmar('Corregir pallet', 'El registro vuelve a <b>borrador</b>. Al cerrarlo de nuevo se actualiza en Integra sin duplicarse.', 'Corregir', function () {
-      r.estado = 'borrador'; REG.guardar(r); REG.vista = 'wiz'; REG.idx = 0; REG._pct = 0; APP.ir('registrar');
+      r.estado = 'borrador'; REG.guardar(r); REG.vista = 'wiz'; REG.idx = 0; REG.et = 'cos'; REG._pct = 0; APP.ir('registrar');
     });
   };
   DR.vibrar([40, 60, 90]);

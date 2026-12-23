@@ -18,7 +18,7 @@
 var TC = {};
 
 /**
- * Las 8 etapas, en el orden de la BD (el color sigue a la etapa, nunca al ranking).
+ * Las 8 etapas del flujo general, en el orden de la BD (el color sigue a la etapa, nunca al ranking).
  * dep: etapa que debe terminar antes (habilita la etapa y define su espera).
  * libre: se puede marcar sin esperar a su etapa previa. Cosecha, traslado de jaba y armado
  *        corren en paralelo; desde el lecturado el orden es obligatorio.
@@ -34,15 +34,91 @@ TC.ETAPAS = [
   { id: 'car', n: 7, nombre: 'Carga', dep: 'por', color: 'var(--e7)', desc: 'Carga del pallet al camión.' },
   { id: 'tra', n: 8, nombre: 'Traslado a planta', dep: 'car', color: 'var(--e8)', desc: 'Del fundo a la planta de proceso.' }
 ];
-/** Nombre corto para el selector de pasos (8 en una fila del celular). */
-TC.CORTO = { cos: 'Cosecha', tja: 'Tr. jaba', arm: 'Armado', lec: 'Lectura', enz: 'Zuncho', por: 'Portabin', car: 'Carga', tra: 'Planta' };
+/** Etapas que solo existen en Casa Chica: el pallet se rearma (36 → 60 jabas) en el centro de acopio.
+ *  n es el número con que se guardan en Integra (1–8 son las de siempre; no cambia aunque cambie el orden). */
+TC.ETAPAS_CCH = [
+  { id: 'rem', n: 9, nombre: 'Remontado', dep: 'lec', color: 'var(--e9)', desc: 'Se completa el pallet con jabas de otro (ej. de 36 a 60). Es opcional: si no se hizo, márcalo abajo.' },
+  { id: 'zca', n: 10, nombre: 'Enzunchado C.A.', dep: 'rem', color: 'var(--e10)', desc: 'Segundo enzunchado, en el centro de acopio, del pallet ya remontado.' }
+];
+/** Todas las etapas de todos los flujos (para guardar, juntar versiones y nombrar). */
+TC.TODAS = TC.ETAPAS.concat(TC.ETAPAS_CCH);
+/** Nombre corto para el selector de pasos. */
+TC.CORTO = { cos: 'Cosecha', tja: 'Tr. jaba', arm: 'Armado', lec: 'Lectura', enz: 'Zuncho', por: 'Portabin', car: 'Carga', tra: 'Planta', rem: 'Remonte', zca: 'Zuncho CA' };
 TC.E = {};
-TC.ETAPAS.forEach(function (e, i) { TC.E[e.id] = e; e.i = i; e.corto = TC.CORTO[e.id]; });
-/** Etapas que suman en la conformación de carga (con su espera previa). */
-TC.CONFORMACION = ['lec', 'enz', 'por', 'car'];
+TC.TODAS.forEach(function (e, i) { TC.E[e.id] = e; e.i = i; e.pos = e.n; e.corto = TC.CORTO[e.id]; e.minus = e.nombre.toLowerCase().replace('c.a.', 'C.A.'); });
+
+/* ------------------------------ flujos por fundo ------------------------------
+ * El fundo decide el flujo (no se elige aparte). Las 3 primeras etapas son las mismas en ambos y el
+ * fundo es obligatorio desde la 4.ª, así que al llegar a la primera que cambia ya se sabe cuál es.
+ * Casa Chica (Villacurí), de «BD - TIEMPO DE CICLO CASA CHICA.xlsx»: tras el armado va el enzunchado y el
+ * portabin, luego el lecturado, el remontado (opcional) y un segundo enzunchado antes de la carga.
+ *   T. CONFORMACIÓN DE CARGA de Casa Chica = armado + cada espera y etapa hasta la carga + espera de traslado.
+ * extras: [campo, rótulo, tipo, ejemplo, obligatorio (al cerrar), se pide ANTES del fin]. */
+TC.FLUJOS = {
+  std: {
+    id: 'std', nombre: 'Flujo general', etapas: TC.ETAPAS,
+    conformacion: ['lec', 'enz', 'por', 'car'], metaTotal: 'total', metaConf: 'conformacion', palletDesde: 'lec', grupos: null,
+    extras: {
+      arm: [['jabas', 'N° jabas', 'number', '45', true]],
+      lec: [['pallet', 'Código de pallet', 'text', 'ej. 102345', true]],
+      enz: [['zunchos', 'N° de zunchos', 'number', '3', true]],
+      por: [['palletsTot', 'N° total de pallets', 'number', '14', true], ['palletsCarg', 'N° total de pallets cargados', 'number', '14', true]],
+      car: [['cargaCarg', 'N° de pallets cargados', 'number', '14', true], ['cargaTot', 'N° de pallets total', 'number', '14', true], ['placa', 'Placa de camión', 'text', 'CCV39', true]],
+      tra: [['planta', 'Planta destino', 'planta', '', true, true]]
+    }
+  },
+  cch: {
+    id: 'cch', nombre: 'Casa Chica',
+    etapas: [['cos'], ['tja'], ['arm'], ['enz', 'arm', 'Enzunchado del pallet armado en el lote.'], ['por', 'enz', 'Movimiento del pallet con portabin hasta la zona de carga.'],
+      ['lec', 'por', 'Lectura de las jabas del pallet en la zona de carga.'], ['rem', 'lec'], ['zca', 'rem'], ['car', 'zca'], ['tra', 'car']].map(function (x, i) {
+      var e = Object.assign({}, TC.E[x[0]], { i: i, pos: i + 1 });
+      if (x[1]) e.dep = x[1];
+      if (x[2]) e.desc = x[2];
+      return e;
+    }),
+    conformacion: ['arm', 'enz', 'por', 'lec', 'rem', 'zca', 'car'], metaTotal: 'total_cch', metaConf: 'conformacion_cch', palletDesde: '',
+    grupos: [['En el lote', 5], ['Zona de carga', 4], ['Viaje', 1]],
+    extras: {
+      arm: [['jabas', 'N° jabas', 'number', '36', true]],
+      enz: [['zunchos', 'N° de zunchos', 'number', '1', true]],
+      por: [['pallet', 'N° de pallet', 'text', 'ej. 15', false], ['palletsCarg', 'N° de pallets cargados', 'number', '2', true], ['palletsTot', 'N° total de pallets', 'number', '4', true]],
+      lec: [['jabasLec', 'N° de jabas lecturadas', 'number', '36', true]],
+      rem: [['jabasRem', 'N° de jabas remontadas', 'number', '36', true], ['jabasTot', 'N° total de jabas', 'number', '60', true]],
+      zca: [['zunchosCA', 'N° de zunchos (C.A.)', 'number', '3', true]],
+      car: [['cargaCarg', 'N° de pallets cargados', 'number', '8', true], ['cargaTot', 'N° de pallets totales', 'number', '12', true], ['placa', 'Placa de camión', 'text', 'CCV39', false]],
+      tra: [['planta', 'Planta destino', 'planta', '', true, true]]
+    }
+  }
+};
+TC.FUNDO_CCH = 'CASA CHICA';
+TC.flujoDe = function (fundo) { return TC.FLUJOS[CAT.limpiar(fundo) === TC.FUNDO_CCH ? 'cch' : 'std']; };
+TC.flujo = function (r) { return TC.flujoDe(r.fundo); };
+TC.etapas = function (r) { return TC.flujo(r).etapas; };
+/** La etapa tal como es en el flujo de este pallet (posición, etapa previa…). */
+TC.e = function (r, id) { return TC.etapas(r).filter(function (e) { return e.id === id; })[0] || TC.E[id]; };
+/** Etapas que se pueden saltar («no se hizo»), cada una por separado: el ciclo sigue desde la anterior. */
+TC.OPCIONALES = { rem: ['sinRemontado', 'No se remontó este pallet'], zca: ['sinZunchoCA', 'No se hizo el enzunchado en C.A.'] };
+TC.omitida = function (r, id) { var o = TC.OPCIONALES[id]; return !!o && r[o[0]] === 'Sí' && TC.flujo(r).id === 'cch'; };
+TC.activas = function (r) { return TC.etapas(r).filter(function (e) { return !TC.omitida(r, e.id); }); };
+/** Etapa previa de la que depende e, saltando las omitidas ('' si no depende de ninguna). */
+TC.previa = function (r, e) {
+  var d = e.dep;
+  while (d && TC.omitida(r, d)) d = TC.e(r, d).dep;
+  return d || '';
+};
+/** Registros guardados antes de Casa Chica: se completan con las etapas y datos nuevos vacíos. */
+TC.CAMPOS_CCH = ['jabasLec', 'jabasRem', 'jabasTot', 'zunchosCA', 'sinRemontado', 'sinZunchoCA'];
+TC.completar = function (r) {
+  r.etapas = r.etapas || {};
+  TC.TODAS.forEach(function (e) { if (!r.etapas[e.id]) r.etapas[e.id] = { ini: '', fin: '', com: '', causa: '', editado: false }; });
+  TC.CAMPOS_CCH.forEach(function (k) { if (r[k] === undefined || r[k] === null) r[k] = ''; });
+  return r;
+};
 
 /** Metas referenciales (min). Se ajustan en Config → Metas. */
-TC.METAS_BASE = { cos: 10, tja: 5, arm: 20, lec: 3, enz: 3, por: 6, car: 4, tra: 25, espera: 10, conformacion: 60, total: 120 };
+TC.METAS_BASE = { cos: 10, tja: 5, arm: 20, lec: 3, enz: 3, por: 6, car: 4, tra: 25, espera: 10, conformacion: 60, total: 120,
+  // Casa Chica: el ciclo tiene la misma meta de 2 h; en 0 = sin meta hasta que se defina la oficial.
+  rem: 0, zca: 0, conformacion_cch: 0, total_cch: 120 };
 TC.ATIPICO = 480;
 
 /* ------------------------------ configuración ------------------------------ */
@@ -79,7 +155,7 @@ TC.grupos = function () {
 /* ------------------------------ registros ------------------------------ */
 TC._regs = DR.leer('tcu.registros', []);
 // Registros guardados con el catálogo de la v1.0.0 (tildes dañadas, «LA UNI�N»): se reparan al abrir.
-TC._regs.forEach(function (r) { ['zona', 'fundo', 'variedad'].forEach(function (k) { if (r[k]) r[k] = CAT.reparar(r[k]); }); });
+TC._regs.forEach(function (r) { ['zona', 'fundo', 'variedad'].forEach(function (k) { if (r[k]) r[k] = CAT.reparar(r[k]); }); TC.completar(r); });
 TC.registros = function () { return TC._regs; };
 TC.obtener = function (id) { return TC._regs.filter(function (r) { return r.id === id; })[0] || null; };
 TC.persistir = function () { return DR.guardar('tcu.registros', TC._regs); };
@@ -90,13 +166,13 @@ TC.persistir = function () { return DR.guardar('tcu.registros', TC._regs); };
  * al juntar dos versiones (Integra al subir, o este equipo al leer Integra) vale el dato
  * tomado después, no el que se subió después. Un dato vacío sin hora nunca borra otro. */
 TC.CAMPOS = ['fecha', 'zona', 'fundo', 'lote', 'sublote', 'pasada', 'color', 'variedad', 'grupo', 'pallet', 'jabas', 'zunchos',
-  'palletsTot', 'palletsCarg', 'cargaTot', 'cargaCarg', 'placa', 'planta', 'observacion', 'estado'];
+  'palletsTot', 'palletsCarg', 'cargaTot', 'cargaCarg', 'placa', 'planta', 'observacion', 'estado'].concat(TC.CAMPOS_CCH);
 TC.CAMPOS_ETAPA = ['ini', 'fin', 'com', 'causa'];
 /** {clave: valor} de todo lo que se marca: «fundo», «pallet», «cos.ini», «car.fin»… */
 TC.valores = function (r) {
   var v = {}, t = function (x) { return x === undefined || x === null ? '' : String(x); };
   TC.CAMPOS.forEach(function (k) { v[k] = t(r[k]); });
-  TC.ETAPAS.forEach(function (e) { var x = r.etapas[e.id] || {}; TC.CAMPOS_ETAPA.forEach(function (k) { v[e.id + '.' + k] = t(x[k]); }); });
+  TC.TODAS.forEach(function (e) { var x = r.etapas[e.id] || {}; TC.CAMPOS_ETAPA.forEach(function (k) { v[e.id + '.' + k] = t(x[k]); }); });
   return v;
 };
 TC._antes = {};
@@ -177,17 +253,16 @@ TC.eliminar = function (id) {
 
 TC.nuevo = function () {
   var u = TC.cfg.ultimo, ahora = new Date().toISOString(), etapas = {};
-  TC.ETAPAS.forEach(function (e) { etapas[e.id] = { ini: '', fin: '', com: '', causa: '', editado: false }; });
   // La zona no se elige en la app: sale del fundo en el catálogo vigente (el del perfil de permisos, si hay).
   var fundo = u.fundo && PERM.fundos().indexOf(u.fundo) > -1 ? u.fundo : '';
-  return {
+  return TC.completar({
     id: 'UV-' + TC.cfg.dispositivo + '-' + Date.now().toString(36).toUpperCase(),
     campana: TC.cfg.campana, fecha: DR.hoyISO(), zona: PERM.zonaDe(fundo), fundo: fundo, lote: '', sublote: '-', pasada: '',
     color: '', variedad: '', grupo: u.grupo || '', pallet: '',
     jabas: '', zunchos: '', placa: '', palletsTot: '', palletsCarg: '', cargaTot: '', cargaCarg: '', planta: u.planta || '',
     etapas: etapas, observacion: '', estado: 'borrador', t: {},
     registrador: TC.cfg.usuario, dispositivo: TC.cfg.dispositivo, creado: ahora, actualizado: ahora, subidoMod: '', error: ''
-  };
+  });
 };
 
 /** Meta de la etapa (min). El traslado usa el estándar fundo → planta del JSON de permisos si existe. */
@@ -197,13 +272,14 @@ TC.metaEtapa = function (r, e) {
 };
 
 /** Fin de la etapa de la que depende (habilita la etapa y marca el inicio de su espera). */
-TC.finPrevio = function (r, e) { return e.dep ? (r.etapas[e.dep].fin || '') : ''; };
+TC.finPrevio = function (r, e) { var d = TC.previa(r, e); return d ? (r.etapas[d].fin || '') : ''; };
 
 /** Minutos por etapa, esperas, conformación de carga, ciclo total y cumplimiento de metas. */
 TC.calcular = function (r) {
-  var m = TC.cfg.metas, red = function (v) { return v === null ? null : Math.round(v * 10) / 10; };
-  var res = { etapas: {}, esperas: 0, suma: 0, total: null, conformacion: null, completas: 0, lenta: null, mayorEspera: null, meta: m.total };
-  TC.ETAPAS.forEach(function (e) {
+  var fl = TC.flujo(r), m = TC.cfg.metas, metaTotal = Number(m[fl.metaTotal]) || 0, activas = TC.activas(r), red = function (v) { return v === null ? null : Math.round(v * 10) / 10; };
+  var res = { etapas: {}, esperas: 0, suma: 0, total: null, conformacion: null, completas: 0, lenta: null, mayorEspera: null, meta: metaTotal, flujo: fl.id, req: activas.length };
+  TC.TODAS.forEach(function (e) { res.etapas[e.id] = { min: null, espera: null, meta: 0 }; });
+  activas.forEach(function (e) {
     var x = r.etapas[e.id] || {}, min = DR.minutos(x.ini, x.fin), pf = TC.finPrevio(r, e);
     // En secuencia: inicio − fin de la previa. En paralelo (libre): 0 si se cruzan; si no, distancia absoluta.
     var espera = e.sinEspera ? null : e.libre && e.dep ? TC.esperaParalela(r.etapas[e.dep], x) : (pf && x.ini ? DR.minutos(pf, x.ini) : null);
@@ -214,17 +290,19 @@ TC.calcular = function (r) {
       if (!res.mayorEspera || espera > res.etapas[res.mayorEspera].espera) res.mayorEspera = e.id;
     }
   });
-  // Conformación de carga (columna AR de la BD): solo con todas sus piezas.
+  // Conformación de carga («T. CONFORMACIÓN DE CARGA» de cada BD): solo con todas sus piezas.
+  // El armado (Casa Chica) no tiene espera previa: suma solo su tiempo.
   var conf = 0, ok = true;
-  TC.CONFORMACION.forEach(function (id) {
-    var k = res.etapas[id];
-    if (k.min === null || k.espera === null) ok = false; else conf += k.min + k.espera;
+  activas.forEach(function (e) {
+    if (fl.conformacion.indexOf(e.id) < 0) return;
+    var k = res.etapas[e.id];
+    if (k.min === null || (k.espera === null && !e.sinEspera)) ok = false; else conf += k.min + (k.espera || 0);
   });
   if (ok && res.etapas.tra.espera !== null) res.conformacion = red(conf + res.etapas.tra.espera);
-  if (res.completas === TC.ETAPAS.length) res.total = DR.minutos(TC.inicioCiclo(r), r.etapas.tra.fin);
+  if (res.completas === res.req) res.total = DR.minutos(TC.inicioCiclo(r), r.etapas.tra.fin);
   res.esperas = red(res.esperas);
   res.suma = red(res.suma);
-  res.enMeta = res.total !== null && m.total > 0 ? res.total <= m.total : null;
+  res.enMeta = res.total !== null && metaTotal > 0 ? res.total <= metaTotal : null;
   res.atipico = res.total !== null && res.total > TC.ATIPICO;
   return res;
 };
@@ -236,8 +314,8 @@ TC.calcular = function (r) {
  * espera negativa se pide explicar en el comentario (TC.validar). Devuelve el texto o ''.
  */
 TC.horaImposible = function (r) {
-  for (var i = 0; i < TC.ETAPAS.length; i++) {
-    var e = TC.ETAPAS[i], x = r.etapas[e.id];
+  for (var i = 0, l = TC.activas(r); i < l.length; i++) {
+    var e = l[i], x = r.etapas[e.id];
     if (x.ini && x.fin && new Date(x.fin) < new Date(x.ini)) return 'En ' + e.nombre + ' el fin (' + DR.hhmm(x.fin) + ') es anterior al inicio (' + DR.hhmm(x.ini) + ').';
   }
   return '';
@@ -257,12 +335,15 @@ TC.esperaParalela = function (d, x) {
   return Math.round(ms / 6000) / 10;
 };
 
-/** Inicio del ciclo: la hora de inicio más temprana de las 8 etapas (la cosecha no siempre es la primera). */
+/** Inicio del ciclo: la hora de inicio más temprana de las etapas (la cosecha no siempre es la primera). */
 TC.inicioCiclo = function (r) {
   var min = '';
-  TC.ETAPAS.forEach(function (e) { var v = r.etapas[e.id].ini; if (v && (!min || new Date(v) < new Date(min))) min = v; });
+  TC.activas(r).forEach(function (e) { var v = r.etapas[e.id].ini; if (v && (!min || new Date(v) < new Date(min))) min = v; });
   return min;
 };
+
+/** ¿Falta el dato f = [campo, rótulo, tipo…]? */
+TC.vacio = function (r, f) { return f[2] === 'number' ? !(Number(r[f[0]]) > 0) : !String(r[f[0]] || '').trim(); };
 
 /** Valida datos y orden de horas. Devuelve el texto del problema o ''. */
 TC.validar = function (r, paraCerrar) {
@@ -273,49 +354,49 @@ TC.validar = function (r, paraCerrar) {
     if (!r.lote) return 'Escribe o elige el lote (datos iniciales, etapa Cosecha).';
     if (!r.variedad) return 'Indica la variedad (datos iniciales, etapa Cosecha).';
     if (!r.grupo) return 'Indica el grupo o líder (datos iniciales, etapa Cosecha).';
-    if (!String(r.pallet || '').trim()) return 'Escribe el código de pallet (etapa Lecturado).';
+    if (TC.flujo(r).palletDesde && !String(r.pallet || '').trim()) return 'Escribe el código de pallet (etapa Lecturado).';
   }
-  for (var i = 0; i < TC.ETAPAS.length; i++) {
-    var e = TC.ETAPAS[i], x = r.etapas[e.id], pf = TC.finPrevio(r, e);
-    if (paraCerrar && (!x.ini || !x.fin)) return 'Falta completar la etapa ' + e.n + ' · ' + e.nombre + '.';
+  for (var i = 0, l = TC.activas(r); i < l.length; i++) {
+    var e = l[i], x = r.etapas[e.id], pf = TC.finPrevio(r, e);
+    if (paraCerrar && (!x.ini || !x.fin)) return 'Falta completar la etapa ' + e.pos + ' · ' + e.nombre + '.';
     if (x.ini && x.fin && new Date(x.fin) < new Date(x.ini)) return 'En ' + e.nombre + ' la hora de fin es anterior al inicio.';
     // Espera negativa: solo se acepta si el supervisor explica el motivo en el comentario de la etapa
     // (las etapas en paralelo, hasta el armado, pueden empezar antes de que termine la cosecha).
     if (pf && !e.libre && x.ini && new Date(x.ini) < new Date(pf) && !String(x.com || '').trim())
-      return e.nombre + ' empieza antes de que termine ' + TC.E[e.dep].nombre + '. Corrige la hora o explica el motivo en el comentario de la etapa.';
+      return e.nombre + ' empieza antes de que termine ' + TC.E[TC.previa(r, e)].nombre + '. Corrige la hora o explica el motivo en el comentario de la etapa.';
   }
   if (paraCerrar) {
-    if (!(Number(r.jabas) > 0)) return 'Indica el N° de jabas del pallet (etapa Armado de pallet).';
-    if (!(Number(r.zunchos) > 0)) return 'Indica el N° de zunchos (etapa Enzunchado).';
-    if (!(Number(r.palletsTot) > 0) || !(Number(r.palletsCarg) > 0)) return 'Indica el N° total de pallets y de pallets cargados (etapa Portabin).';
-    if (!(Number(r.cargaCarg) > 0) || !(Number(r.cargaTot) > 0)) return 'Indica el N° de pallets cargados y el N° de pallets total (etapa Carga).';
-    if (!String(r.placa || '').trim()) return 'Indica la placa del camión (etapa Carga).';
-    if (!r.planta) return 'Indica la planta destino (etapa Traslado a planta).';
+    var ex = TC.flujo(r).extras;
+    for (var j = 0; j < l.length; j++) {
+      var falta = (ex[l[j].id] || []).filter(function (f) { return f[4] && TC.vacio(r, f); })[0];
+      if (falta) return 'Indica: ' + falta[1] + ' (etapa ' + l[j].nombre + ').';
+    }
   }
   if (r.palletsTot && r.palletsCarg && Number(r.palletsCarg) > Number(r.palletsTot)) return 'Los pallets cargados no pueden ser más que los pallets totales (etapa Portabin).';
   if (r.cargaTot && r.cargaCarg && Number(r.cargaCarg) > Number(r.cargaTot)) return 'Los pallets cargados no pueden ser más que los pallets totales (etapa Carga).';
+  if (!TC.omitida(r, 'rem') && r.jabasTot && r.jabasRem && Number(r.jabasRem) > Number(r.jabasTot)) return 'Las jabas remontadas no pueden ser más que el total de jabas (etapa Remontado).';
   return '';
 };
 
 /** Un borrador «en proceso» ya tiene al menos una etapa iniciada. */
-TC.enProceso = function (r) { return r.estado !== 'cerrado' && TC.ETAPAS.some(function (e) { return r.etapas[e.id].ini; }); };
+TC.enProceso = function (r) { return r.estado !== 'cerrado' && TC.etapas(r).some(function (e) { return r.etapas[e.id].ini; }); };
 /** Todo lo guardado en el equipo que cambió desde su última subida (también borradores y en proceso). */
 TC.pendiente = function (r) { return r.subidoMod !== r.actualizado; };
 /** Etapa bloqueada: su etapa previa aún no termina (ej. Lecturado se habilita después del armado).
  *  Las etapas libres (traslado de jaba y armado) nunca se bloquean. */
-TC.bloqueada = function (r, e) { return !r.union && !!e.dep && !e.libre && !r.etapas[e.dep].fin && !r.etapas[e.id].ini; };
+TC.bloqueada = function (r, e) { return !r.union && !!e.dep && !e.libre && !TC.finPrevio(r, e) && !r.etapas[e.id].ini; };
 
 /** Dónde está el pallet ahora: etapa en curso (la más avanzada) o la siguiente que espera. */
 TC.situacion = function (r) {
   var curso = null, espera = null;
-  TC.ETAPAS.forEach(function (e) {
+  TC.activas(r).forEach(function (e) {
     var x = r.etapas[e.id];
-    if (x.ini && !x.fin) curso = { etapa: e.nombre, id: e.id, n: e.n, estado: 'En curso', desde: x.ini };
-    else if (!x.ini && !espera && !TC.bloqueada(r, e)) espera = { etapa: e.nombre, id: e.id, n: e.n, estado: e.dep ? 'Esperando' : 'Sin iniciar', desde: TC.finPrevio(r, e) };
+    if (x.ini && !x.fin) curso = { etapa: e.nombre, id: e.id, n: e.pos, estado: 'En curso', desde: x.ini };
+    else if (!x.ini && !espera && !TC.bloqueada(r, e)) espera = { etapa: e.nombre, id: e.id, n: e.pos, estado: e.dep ? 'Esperando' : 'Sin iniciar', desde: TC.finPrevio(r, e) };
   });
   if (curso) return curso;
   if (espera) return espera;
-  return { etapa: 'Ciclo completo', id: '', n: 9, estado: 'Completo', desde: r.etapas.tra.fin };
+  return { etapa: 'Ciclo completo', id: '', n: TC.etapas(r).length + 1, estado: 'Completo', desde: r.etapas.tra.fin };
 };
 TC.etiquetaEstado = function (r) {
   // Integra no lo aceptó (ej. fundo ya no asignado): sigue en el equipo, con el motivo a la vista.
@@ -337,9 +418,9 @@ TC.titulo = function (r) {
 TC.ESPERA_FONDO = 'repeating-linear-gradient(135deg,var(--espera) 0 3px,#D5DCE3 3px 6px)';
 TC.barra = function (c) {
   var partes = [];
-  TC.ETAPAS.forEach(function (e) {
+  TC.FLUJOS[c.flujo || 'std'].etapas.forEach(function (e) {
     var k = c.etapas[e.id], w = k.espera;
-    if (w > 0) partes.push([w, TC.ESPERA_FONDO, 'Espera antes de ' + e.nombre.toLowerCase()]);
+    if (w > 0) partes.push([w, TC.ESPERA_FONDO, 'Espera antes de ' + e.minus]);
     partes.push([k.min || 0, e.color, e.nombre]);
   });
   var tot = partes.reduce(function (s, p) { return s + p[0]; }, 0);
@@ -348,7 +429,7 @@ TC.barra = function (c) {
     return '<span title="' + p[2] + ': ' + DR.dur(p[0]) + '" style="width:' + (p[0] / tot * 100) + '%;background:' + p[1] + '"></span>';
   }).join('') + '</div>';
 };
-TC.leyenda = function () {
-  return '<div class="leyenda">' + TC.ETAPAS.map(function (e) { return '<span><i style="background:' + e.color + '"></i>' + e.n + '. ' + e.nombre + '</span>'; }).join('') +
+TC.leyenda = function (flujo) {
+  return '<div class="leyenda">' + TC.FLUJOS[flujo || 'std'].etapas.map(function (e) { return '<span><i style="background:' + e.color + '"></i>' + e.pos + '. ' + e.nombre + '</span>'; }).join('') +
     '<span><i style="background:' + TC.ESPERA_FONDO + '"></i>Espera entre etapas</span></div>';
 };

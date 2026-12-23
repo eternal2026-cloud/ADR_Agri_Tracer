@@ -122,6 +122,14 @@ CAT.lote = function (lote, fundo) {
   lote = CAT.limpiar(lote);
   return CAT.filas().filter(function (f) { return f[2] === lote && (!fundo || f[1] === fundo); })[0] || null;
 };
+/** SECTOR de Casa Chica (hoja DATOS de su BD): sale del lote, no se escribe. */
+CAT.SECTORES_CCH = [[20, 24, 'ARGELIA'], [25, 31, 'SAN JUDAS'], [32, 38, 'CASA CHICA']];
+CAT.sector = function (fundo, lote) {
+  var m = /^HU0*(\d+)/.exec(CAT.limpiar(lote));
+  if (!m || CAT.limpiar(fundo) !== 'CASA CHICA') return '';
+  var s = CAT.SECTORES_CCH.filter(function (x) { return +m[1] >= x[0] && +m[1] <= x[1]; })[0];
+  return s ? s[2] : '';
+};
 CAT.zonaDeFundo = function (fundo) { var f = CAT.filas().filter(function (x) { return x[1] === fundo; })[0]; return f ? f[0] : ''; };
 CAT.colorDe = function (variedad) { return CAT.COLOR_VARIEDAD[CAT.normVariedad(variedad)] || ''; };
 

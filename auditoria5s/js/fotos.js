@@ -194,8 +194,30 @@ FOTOS.subir = function (estado, ruta) {
     .catch(function (e) { throw new Error('No se subió la foto (' + (e.message || 'sin conexión') + '). Revisa la señal y reintenta.'); });
 };
 
-/** URLs firmadas por 1 h, en lote y con caché. */
+/** URLs firmadas por 24 h, en lote y con caché guardada en el equipo.
+ *  Antes duraban 1 h y solo en memoria: cada recarga pedía una URL distinta, el navegador no reconocía
+ *  la foto y la bajaba entera otra vez (dic-2026: ~1 de cada 3 MB de fotos era repetido). */
+FOTOS.VIGENCIA = 24 * 3600;
+FOTOS.claveCache = function () { return 'integra.fotos.' + FOTOS.BUCKET; };
+FOTOS.leerCache = function () {
+  if (FOTOS._leida === FOTOS.BUCKET) return;
+  FOTOS._leida = FOTOS.BUCKET;
+  try {
+    var g = JSON.parse(localStorage.getItem(FOTOS.claveCache()) || '{}'), ahora = Date.now();
+    Object.keys(g).forEach(function (r) { if (g[r] && g[r].vence > ahora && !FOTOS.cache[r]) FOTOS.cache[r] = g[r]; });
+  } catch (e) { /* sin almacenamiento o dañada: se vuelve a firmar */ }
+};
+FOTOS.guardarCache = function () {
+  try {
+    var ahora = Date.now(), g = {};
+    // Solo las vigentes y como máximo 600 (las que vencen más tarde).
+    Object.keys(FOTOS.cache).filter(function (r) { return FOTOS.cache[r].vence > ahora; })
+      .sort(function (a, b) { return FOTOS.cache[b].vence - FOTOS.cache[a].vence; }).slice(0, 600).forEach(function (r) { g[r] = FOTOS.cache[r]; });
+    localStorage.setItem(FOTOS.claveCache(), JSON.stringify(g));
+  } catch (e) { /* sin espacio: queda en memoria */ }
+};
 FOTOS.firmar = function (rutas) {
+  FOTOS.leerCache();
   var ahora = Date.now(), vistas = {};
   var faltan = rutas.filter(function (r) {
     if (!r || vistas[r]) return false;
@@ -203,11 +225,12 @@ FOTOS.firmar = function (rutas) {
     return !FOTOS.cache[r] || FOTOS.cache[r].vence < ahora;
   });
   if (!faltan.length) return Promise.resolve();
-  return sb.storage.from(FOTOS.BUCKET).createSignedUrls(faltan, 3600).then(function (r) {
+  return sb.storage.from(FOTOS.BUCKET).createSignedUrls(faltan, FOTOS.VIGENCIA).then(function (r) {
     if (r.error) throw new Error(r.error.message);
     (r.data || []).forEach(function (x) {
-      if (x.signedUrl && x.path) FOTOS.cache[x.path] = { url: x.signedUrl, vence: ahora + 50 * 60000 };
+      if (x.signedUrl && x.path) FOTOS.cache[x.path] = { url: x.signedUrl, vence: ahora + (FOTOS.VIGENCIA - 600) * 1000 };
     });
+    FOTOS.guardarCache();
   });
 };
 

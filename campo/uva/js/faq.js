@@ -27,6 +27,8 @@ FAQ.LISTA = [
   /* ---------- etapas ---------- */
   { c: 'etapas', p: '¿Qué mide cada etapa?',
     r: '<ol><li><b>Cosecha</b> de la pasada (con los datos iniciales, que puedes completar después).</li><li><b>Traslado de jaba a pallet.</b></li><li><b>Armado de pallet</b> (luego del fin: N° de jabas). Cosecha, traslado de jaba y armado se toman en paralelo.</li><li><b>Lecturado</b> (código de pallet): se habilita después del armado.</li><li><b>Enzunchado</b> (luego del fin: N° de zunchos).</li><li><b>Portabin</b> (luego del fin: N° total de pallets y de pallets cargados).</li><li><b>Carga</b> (luego del fin: N° de pallets cargados, N° de pallets total y placa).</li><li><b>Traslado a planta</b> (planta destino).</li></ol><p>Los datos de cada etapa se piden al cerrar el pallet.</p>' },
+  { c: 'etapas', p: '¿Por qué en Casa Chica hay 10 etapas?',
+    r: '<p>Porque allá se trabaja distinto. Al elegir el fundo <b>CASA CHICA</b> el asistente cambia solo:</p><ol><li><b>Cosecha</b>, <b>traslado de jaba</b> y <b>armado</b> (iguales).</li><li><b>Enzunchado</b> y <b>portabin</b> hasta la zona de carga.</li><li><b>Lecturado</b> (N° de jabas lecturadas).</li><li><b>Remontado</b>: se completa el pallet con jabas de otro (jabas remontadas y total).</li><li><b>Enzunchado C.A.</b>: segundo enzunchado, en el centro de acopio.</li><li><b>Carga</b> y <b>traslado a planta</b>.</li></ol><p>Si no se remontó o no se hizo el segundo enzunchado, marca <b>«No se remontó»</b> o <b>«No se hizo»</b> en esa etapa y el ciclo sigue. El sector sale solo del lote.</p><p>Sus tiempos se ven aparte en Resumen y Registros: no se promedian con los demás fundos.</p>' },
   { c: 'etapas', p: '¿Por qué una etapa aparece bloqueada?',
     r: '<p>Las etapas 1 a 3 (cosecha, traslado de jaba y armado) se toman a la vez y sin datos obligatorios. Para el <b>Lecturado</b> hacen falta fundo y lote, y desde el <b>Enzunchado</b> el código de pallet (se escribe en el Lecturado). Desde ahí cada etapa se habilita cuando termina la anterior.</p><p>Al marcar el fin de una etapa la app se queda en ella; tú eliges a cuál pasar.</p>' },
   { c: 'etapas', p: '¿Cómo uso Iniciar y Terminar?',
@@ -40,7 +42,7 @@ FAQ.LISTA = [
 
   /* ---------- cálculos ---------- */
   { c: 'calc', p: '¿Cómo se calcula el tiempo de ciclo?',
-    r: '<p>Igual que el tiempo de ciclo de arándano de Integra y que la hoja BD:</p><ul><li><b>Tiempo de etapa</b> = fin − inicio.</li><li><b>Espera</b> = inicio de la etapa − fin de la etapa anterior.</li><li><b>Ciclo total</b> = fin del traslado a planta − inicio de cosecha (solo con las 8 etapas completas).</li><li><b>Conformación de carga</b> = esperas y tiempos de lecturado, enzunchado, portabin y carga + espera del traslado.</li><li><b>Semana</b> = NÚM.DE.SEMANA de Excel.</li></ul>' },
+    r: '<p>Igual que el tiempo de ciclo de arándano de Integra y que la hoja BD:</p><ul><li><b>Tiempo de etapa</b> = fin − inicio.</li><li><b>Espera</b> = inicio de la etapa − fin de la etapa anterior.</li><li><b>Ciclo total</b> = fin del traslado a planta − inicio de cosecha (solo con todas las etapas completas).</li><li><b>Conformación de carga</b> = esperas y tiempos de lecturado, enzunchado, portabin y carga + espera del traslado. En <b>Casa Chica</b> también suma el armado, el remontado y el enzunchado C.A.</li><li><b>Semana</b> = NÚM.DE.SEMANA de Excel.</li></ul>' },
   { c: 'calc', p: '¿Qué es una espera?',
     r: '<p>Es el tiempo entre el fin de una etapa y el inicio de la siguiente (pallet detenido). Aparece en gris en las barras. En uva, la mayor parte del tiempo perdido suele estar en las esperas.</p>' },
   { c: 'calc', p: '¿Qué es un ciclo atípico?',
@@ -50,7 +52,7 @@ FAQ.LISTA = [
 
   /* ---------- Integra y la APK ---------- */
   { c: 'sheets', p: '¿En qué se diferencia de la APK?',
-    r: '<p>Es la <b>misma toma de tiempos</b> (8 etapas, mismas metas y cálculos), pensada para los <b>iPhone</b> y la web. Se entra con tu usuario de Integra, no hay que vincular nada.</p><p>Las dos son válidas y siguen funcionando: la APK sigue subiendo a su Google Sheet y además Integra recibe sus registros.</p>' },
+    r: '<p>Es la <b>misma toma de tiempos</b> (mismas etapas, metas y cálculos; Casa Chica, con sus 10 etapas, solo está aquí), pensada para los <b>iPhone</b> y la web. Se entra con tu usuario de Integra, no hay que vincular nada.</p><p>Las dos son válidas y siguen funcionando: la APK sigue subiendo a su Google Sheet y además Integra recibe sus registros.</p>' },
   { c: 'sheets', p: '¿Quién marca la llegada del camión: campo o planta?',
     r: '<p><b>Cualquiera de los dos.</b> El fin de la etapa 8 (Traslado a planta) es la llegada del camión y vale la <b>primera</b> marca. Si la marcó planta, aquí se completa sola (dice «marcada en planta») apenas haya señal.</p><p>Si alguno la corrige a mano, vale la corrección.</p>' },
   { c: 'sheets', p: '¿Se duplican o chocan los datos con la APK?',

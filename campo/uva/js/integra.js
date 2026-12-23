@@ -40,7 +40,8 @@ SHEETS.probar = function () {
 };
 
 SHEETS.paquete = function (r) {
-  var c = TC.calcular(r), sit = TC.situacion(r);
+  var c = TC.calcular(r), sit = TC.situacion(r), fl = TC.flujo(r);
+  var cch = function (v) { return fl.id === 'cch' ? (v || '') : undefined; };
   var r1 = function (v) { return v === null || v === undefined ? '' : Math.round(v * 10) / 10; };
   var nombre = function (id) { return id ? TC.E[id].nombre : ''; };
   return {
@@ -54,7 +55,10 @@ SHEETS.paquete = function (r) {
       cargaTot: r.cargaTot || '', cargaCarg: r.cargaCarg || '', planta: r.planta,
       // Hora en que se tomó cada dato en el celular: Integra junta versiones del mismo ciclo por ella (0057).
       marcas: r.t || {}, union: r.union ? true : undefined, editadoPor: TC.cfg.usuario,
-      minTotal: r1(c.total), minConformacion: r1(c.conformacion), minEtapas: r1(c.suma), minEsperas: r1(c.esperas), metaTotal: c.meta,
+      // Solo Casa Chica: los demás fundos envían el mismo paquete de siempre.
+      flujo: fl.id === 'cch' ? fl.nombre : undefined, sector: fl.id === 'cch' ? CAT.sector(r.fundo, r.lote) : undefined,
+      jabasLec: cch(r.jabasLec), jabasRem: cch(r.jabasRem), jabasTot: cch(r.jabasTot), zunchosCA: cch(r.zunchosCA), sinRemontado: cch(r.sinRemontado), sinZunchoCA: cch(r.sinZunchoCA),
+      minTotal: r1(c.total), minConformacion: r1(c.conformacion), minEtapas: r1(c.suma), minEsperas: r1(c.esperas), metaTotal: c.meta || '',
       enMeta: c.enMeta === null ? '' : (c.enMeta ? 'Sí' : 'No'), atipico: c.atipico ? 'Sí' : '',
       lenta: nombre(c.lenta), mayorEspera: nombre(c.mayorEspera),
       observacion: r.observacion || '', creado: r.creado, modificado: r.actualizado,
@@ -65,9 +69,10 @@ SHEETS.paquete = function (r) {
       // En Integra el catálogo viene de la base (no hay JSON firmado): la trazabilidad es el usuario con sesión.
       permisosPerfil: 'Integra', permisosVersion: '', permisosFirma: '', permisosHash: ''
     },
-    etapas: TC.ETAPAS.map(function (e) {
+    // n = número fijo de la etapa en Integra (planta y camión buscan por él); orden = el del flujo del fundo.
+    etapas: fl.etapas.map(function (e) {
       var x = r.etapas[e.id], k = c.etapas[e.id];
-      return { n: e.n, id: e.id, etapa: e.nombre, inicio: x.ini, fin: x.fin, minutos: r1(k.min), espera: r1(k.espera), meta: k.meta,
+      return { n: e.n, orden: fl.id === 'cch' ? e.pos : undefined, id: e.id, etapa: e.nombre, inicio: x.ini, fin: x.fin, minutos: r1(k.min), espera: r1(k.espera), meta: k.meta,
         enMeta: k.min === null || !k.meta ? '' : (k.min <= k.meta ? 'Sí' : 'No'), causa: x.causa || '', comentario: x.com || '', editado: x.editado ? 'Sí' : '' };
     })
   };

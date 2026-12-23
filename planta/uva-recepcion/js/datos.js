@@ -26,7 +26,7 @@ PL.TRAMOS = [
 ];
 PL.CAUSAS = ['Cola de camiones', 'Falta de personal de descarga', 'Falta de montacargas / estoca', 'Línea detenida o llena',
   'Esperando guía / documentos', 'Control de calidad', 'Cambio de turno / refrigerio', 'Otro'];
-PL.ETAPAS_CAMPO = ['Cosecha', 'Traslado de jaba', 'Armado de pallet', 'Lecturado', 'Enzunchado', 'Portabin', 'Carga', 'Traslado a planta'];
+PL.ETAPAS_CAMPO = ['Cosecha', 'Traslado de jaba', 'Armado de pallet', 'Lecturado', 'Enzunchado', 'Portabin', 'Carga', 'Traslado a planta', 'Remontado', 'Enzunchado C.A.'];
 
 /* ------------------------------------------------ almacenamiento */
 PL.leer = function (k, def) { try { var v = localStorage.getItem(k); return v === null ? def : JSON.parse(v); } catch (e) { return def; } };

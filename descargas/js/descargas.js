@@ -25,16 +25,21 @@ DS.formVacio = function () { return { todo: false, pestanas: [], fechas: { modo:
 /** Dimensiones de filtro: clave en config.filtros, clave en la respuesta, pestañas que la tienen
  *  (igual que CON_FUNDO / CON_PLANTA de supabase/functions/descargas/filtros.ts). */
 DS.DIMS = [
-  { id: 'fundo', lista: 'fundos', t: 'Fundo', pestanas: ['Ciclos_BD', 'Resumen_Semanal', 'ACP_BD', 'UVA_Registros', 'UVA_Etapas',
+  { id: 'fundo', lista: 'fundos', t: 'Fundo', pestanas: ['Ciclos_BD', 'Resumen_Semanal', 'ACP_BD', 'UVA_Registros', 'UVA_CasaChica', 'UVA_Etapas',
     'TOP_Evaluaciones', 'TOP_Tiempos', 'TOP_Estandares', 'TOP_REBA', 'TOP_Ergonomia', 'TOP_Encuesta'] },
-  { id: 'planta', lista: 'plantas', t: 'Planta', pestanas: ['UVA_Registros', 'UVA_Etapas', '5S_BD', '5S_Observaciones', '5S_Resumen',
+  { id: 'planta', lista: 'plantas', t: 'Planta', pestanas: ['UVA_Registros', 'UVA_CasaChica', 'UVA_Etapas', '5S_BD', '5S_Observaciones', '5S_Resumen',
     'PM_Hallazgos', 'PM_Resultados', 'SCI_BD', 'SCI_Resultados'] }
 ];
-/** Igual que clave() de filtros.ts: sin tildes, espacios simples, MAYÚSCULAS. */
-DS.clave = function (v) { return String(v == null ? '' : v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toUpperCase(); };
+/** Igual que ALIAS de filtros.ts: el mismo lugar escrito distinto en cada módulo es una sola opción. */
+DS.ALIAS = { 'PDC': 'DON CARLOS', 'PDC-U': 'DON CARLOS', 'PDC-A': 'DON CARLOS', 'PLANTA DON CARLOS': 'DON CARLOS',
+  'PLM': 'LOS MOLINOS', 'PLANTA LOS MOLINOS': 'LOS MOLINOS', 'CCH': 'CASA CHICA', 'PCCH': 'CASA CHICA', 'PLANTA CASA CHICA': 'CASA CHICA',
+  'PY': 'YANCAY', 'PYA': 'YANCAY', 'PLANTA YANCAY': 'YANCAY', 'FUNDO SANTA ROSA': 'SANTA ROSA', 'FUNDO': '' };
+/** Igual que claveF() de filtros.ts: sin tildes, espacios simples, MAYÚSCULAS y variantes unidas. */
+DS.clave = function (v) { var k = DS.claveBase(v); return Object.prototype.hasOwnProperty.call(DS.ALIAS, k) ? DS.ALIAS[k] : k; };
+DS.claveBase = function (v) { return String(v == null ? '' : v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toUpperCase(); };
 DS.txtValor = function (v) { return v === '' ? '(sin dato)' : v; };
 DS.MOD_T = { arandano: 'Arándano', acp: 'Campo-Planta', uva: 'Uva', top: 'TOP', s5: '5S', mp: 'Plan de mantenimiento', sci: 'Cliente interno' };
-DS.CACHE = 'ds_opciones_v1';
+DS.CACHE = 'ds_opciones_v2';
 
 /** Opciones de los selectores (se guardan 12 h en el navegador: no se consulta en cada visita). */
 DS.cargarOpciones = function (forzar) {
@@ -227,6 +232,11 @@ DS.bloqueFiltro = function (d, marcadas) {
   var elegidos = (DS.form.filtros || {})[d.lista] || [];
   var claves = elegidos.map(DS.clave);
   var ops = (DS.opciones && DS.opciones[d.lista]) ? DS.opciones[d.lista].slice() : [];
+  // Solo los fundos y plantas de los módulos marcados (los elegidos se muestran siempre).
+  var mods = CAT.MODULOS.filter(function (m) { return m.pestanas.some(function (p) { return marcadas.indexOf(p.id) >= 0 && d.pestanas.indexOf(p.id) >= 0; }); }).map(function (m) { return m.id; });
+  var total = ops.length;
+  if (mods.length) ops = ops.filter(function (o) { return claves.indexOf(o.v) >= 0 || !o.modulos.length || o.modulos.some(function (m) { return mods.indexOf(m) >= 0; }); });
+  var ocultos = total - ops.length;
   // Valores guardados que ya no salen en la lista: se muestran igual (no se pierden al guardar).
   elegidos.forEach(function (v) {
     var k = DS.clave(v);
@@ -245,6 +255,7 @@ DS.bloqueFiltro = function (d, marcadas) {
   return '<div class="ds-filtro"><div class="ds-filtro-cab"><label>' + d.t + ' <em>' + (elegidos.length ? elegidos.length + ' elegido' + (elegidos.length === 1 ? '' : 's') : 'todos') + '</em></label>' +
       (elegidos.length ? '<button type="button" class="ds-link" data-accion="filtro-todos" data-dim="' + d.lista + '">Todos</button>' : '') + '</div>' +
     (ops.length ? '<div class="ds-chips">' + chips + '</div>' : '<div class="ayuda-campo">' + (DS.opcionesError ? 'No se pudo cargar la lista: ' + DR.esc(DS.opcionesError) : DS.opciones ? 'Sin valores.' : 'Cargando…') + '</div>') +
+    (ocultos ? '<div class="ayuda-campo">' + ocultos + (ocultos === 1 ? ' opción' : ' opciones') + ' de otros módulos no se muestra' + (ocultos === 1 ? '' : 'n') + '.</div>' : '') +
     (nota ? '<div class="ayuda-campo">' + DR.esc(nota) + '</div>' : '') + '</div>';
 };
 

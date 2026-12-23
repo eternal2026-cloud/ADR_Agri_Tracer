@@ -7,17 +7,30 @@
 
 /** Promedios de un conjunto de registros cerrados (los atípicos > 480 min no promedian). */
 var RES = {};
+/** Flujos presentes en una lista ('std' primero) y sus registros. Un promedio nunca mezcla dos flujos:
+ *  Casa Chica tiene más etapas y su ciclo no es comparable con el de los demás fundos. */
+RES.flujos = function (l) { return ['std', 'cch'].filter(function (f) { return l.some(function (r) { return TC.flujo(r).id === f; }); }); };
+RES.delFlujo = function (l, f) { return l.filter(function (r) { return TC.flujo(r).id === f; }); };
+/** {id, lista, html}: el flujo que se muestra y el selector (solo si hay pallets de los dos). */
+RES.elegirFlujo = function (l, guardado) {
+  var hay = RES.flujos(l), id = hay.indexOf(guardado) > -1 ? guardado : (hay[0] || 'std');
+  var n = function (f) { return RES.delFlujo(l, f).length; };
+  return { id: id, lista: RES.delFlujo(l, id), html: hay.length < 2 ? '' : '<div class="sel-flujo" role="group" aria-label="Flujo de etapas">' +
+    [['std', 'Demás fundos'], ['cch', 'Casa Chica']].map(function (x) {
+      return '<button type="button" data-flujo="' + x[0] + '" aria-pressed="' + (x[0] === id) + '"><b>' + x[1] + '</b><small>' + TC.FLUJOS[x[0]].etapas.length + ' etapas · ' + n(x[0]) + ' pallets</small></button>'; }).join('') +
+    '</div><p class="ayuda-campo" style="margin:-4px 0 12px">Casa Chica tiene otras etapas: se analiza aparte y no entra en el promedio de los demás fundos.</p>' };
+};
 RES.resumir = function (lista) {
   var cer = lista.filter(function (r) { return r.estado === 'cerrado'; });
   var o = { n: cer.length, atipicos: 0, total: 0, nTotal: 0, conf: 0, nConf: 0, enMeta: 0, nMeta: 0, esperas: 0, etapas: {} };
-  TC.ETAPAS.forEach(function (e) { o.etapas[e.id] = { s: 0, n: 0, se: 0, ne: 0 }; });
+  TC.TODAS.forEach(function (e) { o.etapas[e.id] = { s: 0, n: 0, se: 0, ne: 0 }; });
   cer.forEach(function (r) {
     var c = TC.calcular(r);
     if (c.atipico) { o.atipicos++; return; }
     if (c.total !== null) { o.total += c.total; o.nTotal++; o.esperas += c.esperas; }
     if (c.conformacion !== null) { o.conf += c.conformacion; o.nConf++; }
     if (c.enMeta !== null) { o.nMeta++; if (c.enMeta) o.enMeta++; }
-    TC.ETAPAS.forEach(function (e) {
+    TC.TODAS.forEach(function (e) {
       var k = c.etapas[e.id], x = o.etapas[e.id];
       if (k.min !== null) { x.s += k.min; x.n++; }
       if (k.espera !== null) { x.se += k.espera; x.ne++; }
@@ -28,23 +41,23 @@ RES.resumir = function (lista) {
   o.promEsperas = o.nTotal ? o.esperas / o.nTotal : 0;
   o.pctMeta = o.nMeta ? o.enMeta / o.nMeta * 100 : null;
   o.lenta = null; o.mayorEspera = null;
-  TC.ETAPAS.forEach(function (e) {
+  TC.TODAS.forEach(function (e) {
     var x = o.etapas[e.id]; x.prom = x.n ? x.s / x.n : null; x.promEsp = x.ne ? x.se / x.ne : null;
     if (x.prom !== null && (!o.lenta || x.prom > o.etapas[o.lenta].prom)) o.lenta = e.id;
     if (x.promEsp !== null && (!o.mayorEspera || x.promEsp > o.etapas[o.mayorEspera].promEsp)) o.mayorEspera = e.id;
   });
   return o;
 };
-RES.barra = function (o) {
-  var c = { etapas: {} };
-  TC.ETAPAS.forEach(function (e) { c.etapas[e.id] = { min: o.etapas[e.id].prom, espera: o.etapas[e.id].promEsp }; });
+RES.barra = function (o, flujo) {
+  var c = { etapas: {}, flujo: flujo };
+  TC.TODAS.forEach(function (e) { c.etapas[e.id] = { min: o.etapas[e.id].prom, espera: o.etapas[e.id].promEsp }; });
   return TC.barra(c);
 };
 RES.nombreEtapa = function (id) { return id ? TC.E[id].nombre : '—'; };
 
 /* ================================ REGISTROS ================================ */
 var FIL = DR.leer('tcu.filtros', null) || {};
-['zona', 'fundo', 'lote', 'variedad', 'grupo', 'planta', 'desde', 'hasta', 'estado'].forEach(function (k) { if (FIL[k] === undefined) FIL[k] = ''; });
+['zona', 'fundo', 'lote', 'variedad', 'grupo', 'planta', 'desde', 'hasta', 'estado', 'flujo'].forEach(function (k) { if (FIL[k] === undefined) FIL[k] = ''; });
 if (FIL.resumen === undefined) FIL.resumen = false;
 
 RES.filtrar = function () {
@@ -91,21 +104,23 @@ VISTAS.registros = function (cont) {
       '<label class="chk"><input type="checkbox" id="fResumen"' + (FIL.resumen ? ' checked' : '') + '> Sólo resumen</label>' +
       '<input type="date" id="fDesde" value="' + FIL.desde + '" aria-label="Desde"><input type="date" id="fHasta" value="' + FIL.hasta + '" aria-label="Hasta">' +
     '</div>' +
-    '<div class="kpis entra" id="kpisReg"></div>' +
+    '<div id="selFlujoReg"></div><div class="kpis entra" id="kpisReg"></div>' +
     '<div class="tarjeta entra" id="etapasReg"></div>' +
     '<div class="botones entra" style="margin-bottom:14px"><button class="btn primario" id="btnSubir" type="button">' + DR.ICO.subir + 'Subir a Integra</button>' +
       '<button class="btn" id="btnCsv" type="button">' + DR.ICO.descargar + 'Exportar CSV (BD)</button></div>' +
     '<div id="listaReg" class="entra"></div></div>';
 
   var pintar = function () {
-    var l = RES.filtrar(), o = RES.resumir(l);
+    var F = RES.elegirFlujo(RES.filtrar(), FIL.flujo), l = F.lista, o = RES.resumir(l);
+    DR.$('#selFlujoReg').innerHTML = F.html;
+    DR.$$('#selFlujoReg [data-flujo]').forEach(function (b) { b.onclick = function () { cambiar('flujo', b.getAttribute('data-flujo')); }; });
     DR.$('#kpisReg').innerHTML = '<div class="kpi"><b>' + o.n + '</b><span>Cerrados (' + l.length + ' total)</span></div>' +
       '<div class="kpi"><b>' + (o.prom !== null ? DR.num(o.prom, 1) : '—') + '</b><span>Ciclo prom. (min)</span></div>' +
       '<div class="kpi"><b>' + (o.promConf !== null ? DR.num(o.promConf, 1) : '—') + '</b><span>Conformación (min)</span></div>';
-    DR.$('#etapasReg').innerHTML = '<h2>Promedio por etapa</h2>' + (o.nTotal ? RES.barra(o) + TC.leyenda() +
-      '<table class="tabla"><tr><th>Etapa</th><th class="n">Tiempo</th><th class="n">Espera previa</th></tr>' + TC.ETAPAS.map(function (e) {
+    DR.$('#etapasReg').innerHTML = '<h2>Promedio por etapa</h2>' + (o.nTotal ? RES.barra(o, F.id) + TC.leyenda(F.id) +
+      '<table class="tabla"><tr><th>Etapa</th><th class="n">Tiempo</th><th class="n">Espera previa</th></tr>' + TC.FLUJOS[F.id].etapas.map(function (e) {
         var x = o.etapas[e.id];
-        return '<tr><td><i style="background:' + e.color + '"></i>' + e.n + '. ' + e.nombre + '</td><td class="n">' + DR.dur(x.prom) + '</td><td class="n">' + (x.promEsp !== null ? DR.dur(x.promEsp) : '—') + '</td></tr>';
+        return '<tr><td><i style="background:' + e.color + '"></i>' + e.pos + '. ' + e.nombre + '</td><td class="n">' + DR.dur(x.prom) + '</td><td class="n">' + (x.promEsp !== null ? DR.dur(x.promEsp) : '—') + '</td></tr>';
       }).join('') + '</table>' + (o.atipicos ? '<div class="ayuda-campo">' + o.atipicos + ' ciclo(s) atípico(s) (> ' + TC.ATIPICO + ' min) fuera del promedio.</div>' : '')
       : '<div class="vacio">Sin registros cerrados con estos filtros.</div>');
     if (FIL.resumen) { DR.$('#listaReg').innerHTML = RES.tablaResumen(l); return; }
@@ -114,7 +129,7 @@ VISTAS.registros = function (cont) {
       return '<div class="reg" data-id="' + r.id + '"><div class="l1"><span>' + DR.esc(TC.titulo(r)) + ' · ' + DR.esc(r.fundo) + '</span>' +
         '<span class="estado ' + est[1] + '">' + est[0] + '</span></div>' +
         '<div class="l2">' + DR.fechaCorta(r.fecha) + ' · Sem ' + TC.semana(r.fecha) + ' · ' + DR.esc(r.variedad) + ' · ' + DR.esc(r.grupo) + (r.planta ? ' → ' + DR.esc(r.planta) : '') + '</div>' +
-        '<div class="l2"><b style="color:var(--texto)">Ciclo: ' + DR.dur(c.total) + '</b> · ' + c.completas + '/8 etapas' + (c.enMeta === false ? ' · <span style="color:var(--alerta)">sobre meta</span>' : '') + '</div>' +
+        '<div class="l2"><b style="color:var(--texto)">Ciclo: ' + DR.dur(c.total) + '</b> · ' + c.completas + '/' + c.req + ' etapas' + (c.enMeta === false ? ' · <span style="color:var(--alerta)">sobre meta</span>' : '') + '</div>' +
         (r.nube && !r.local ? '<div class="l2">Registró ' + DR.esc(r.registrador || '—') + (r.dispositivo ? ' · ' + DR.esc(r.dispositivo) : '') + '</div>' : '') +
         TC.barra(c) + (r.local && r.error && TC.pendiente(r) ? '<div class="aviso alerta">' + DR.esc(r.error) +
           (r.rechazo ? '<br><small>Sigue guardado en este equipo. Intento ' + r.rechazo.intentos + '; se reintenta solo cada vez más espaciado, o ya mismo con «Subir». Si no te corresponde ese fundo, elimínalo.</small>' : '') + '</div>' : '') + '</div>';
@@ -135,7 +150,7 @@ VISTAS.registros = function (cont) {
     var b = this; b.disabled = true;
     SHEETS.subir().then(function () { APP.ir('registros', true); }, function () { b.disabled = false; });
   };
-  DR.$('#btnCsv').onclick = function () { RES.csv(RES.filtrar()); };
+  DR.$('#btnCsv').onclick = function () { var F = RES.elegirFlujo(RES.filtrar(), FIL.flujo); RES.csv(F.lista, F.id, !!F.html); };
   DR.entrarPaneles('#contenido');
 };
 
@@ -173,20 +188,50 @@ RES.filaBD = function (r, n) {
     n(c.conformacion), h('tra', 'ini'), h('tra', 'fin'), n(k.tra.min), r.planta];
 };
 
+/** Casa Chica: encabezado de «BD - TIEMPO DE CICLO CASA CHICA.xlsx», en el mismo orden (con el comentario de cada etapa). */
+RES.CAB_CCH = ['SEMANA', 'FECHA', 'CAMPAÑA', 'ZONA', 'FUNDO', 'SECTOR', 'LOTE', 'SUBLOTE', 'PASADA', 'COLOR', 'VARIEDAD', 'GRUPO', '# DE PALLET',
+  'INICIO COSECHA', 'FIN COSECHA', 'T. Cosecha', 'COMENTARIOS COSECHA',
+  'T. espera traslado de jaba', 'INICIO TRASLADO DE JABA', 'FIN TRASLADO DE JABA', 'T. TRASLADO', 'COMENTARIOS TRASLADO', 'T. traslado jaba a pallet',
+  'INICIO ARMADO PALLET', 'FIN ARMADO PALLET', 'T. ARMADO DE PALLET', 'N° JABAS', 'COMENTARIOS ARMADO',
+  'T. espera enzunchado', 'INICIO ENZUNCHADO', 'FIN ENZUNCHADO', 'T. ENZUNCHADO', '# DE ZUNCHOS', 'COMENTARIOS ENZUNCHADO',
+  'T. espera portabin', 'INICIO PORTABIN', 'FIN PORTABIN', 'T. PORTABIN', '# DE PALLET2', '# pallets cargados', '# total de pallets', 'COMENTARIOS PORTABIN',
+  'T. espera lecturado', 'INICIO LECTURADO', 'FIN LECTURADO', 'T. LECTURADO', '# jabas lecturadas', 'COMENTARIOS LECTURADO',
+  'T. espera remontado', 'INICIO REMONTADO', 'FIN REMONTADO', 'T. REMONTADO', '# de jabas remontadas', '# total de jabas', 'COMENTARIOS REMONTADO',
+  'T. espera enzunchado CA', 'INICIO ENZUNCHADO CA', 'FIN DE ENZUNCHADO CA', 'T. ENZUNCHADO CA', '# DE ZUNCHOS CA', 'COMENTARIOS ENZUNCHADO CA',
+  'T. espera de carga', 'INICIO DE CARGA', 'FIN DE CARGA', 'T. CARGA', 'N° pallet totales', 'N° de pallet cargados', 'COMENTARIOS DE CARGA',
+  'T. espera traslado', 'T. CONFORMACIÓN DE CARGA', 'INICIO TRASLADO', 'FIN TRASLADO', 'T. TRASLADO A PLANTA', 'COMENTARIO TRASLADO', 'PLANTA'];
+RES.filaCCH = function (r, n) {
+  var c = TC.calcular(r), k = c.etapas;
+  var h = function (iso) { if (!iso) return ''; var d = new Date(iso), p = function (x) { return String(x).padStart(2, '0'); }; return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()); };
+  // Etapa omitida: sin horas, aunque hayan quedado de antes.
+  var et = function (id) { var x = r.etapas[id], om = TC.omitida(r, id); return [om ? '' : h(x.ini), om ? '' : h(x.fin), n(k[id].min)]; };
+  var com = function (id) { var x = r.etapas[id], o = TC.OPCIONALES[id]; return TC.omitida(r, id) ? o[1] : [x.causa, x.com].filter(Boolean).join(' - '); };
+  return [TC.semana(r.fecha), DR.fechaCorta(r.fecha), r.campana, r.zona, r.fundo, CAT.sector(r.fundo, r.lote), r.lote, r.sublote, r.pasada, r.color, r.variedad, r.grupo, r.pallet]
+    .concat(et('cos'), com('cos'), n(k.tja.espera), et('tja'), com('tja'), n(k.tja.min), et('arm'), r.jabas, com('arm'),
+      n(k.enz.espera), et('enz'), r.zunchos, com('enz'), n(k.por.espera), et('por'), r.pallet, r.palletsCarg, r.palletsTot, com('por'),
+      n(k.lec.espera), et('lec'), r.jabasLec, com('lec'), n(k.rem.espera), et('rem'), r.jabasRem, r.jabasTot, com('rem'),
+      n(k.zca.espera), et('zca'), r.zunchosCA, com('zca'), n(k.car.espera), et('car'), r.cargaTot, r.cargaCarg, com('car'),
+      n(k.tra.espera), n(c.conformacion), et('tra'), com('tra'), r.planta);
+};
+
 /** CSV (abre en Excel): mismas columnas que la BD + ciclo, estado, comentarios y quién registró. */
-RES.csv = function (l) {
+RES.csv = function (l, flujo, hayOtro) {
+  var cch = flujo === 'cch';
   if (!l.length) { DR.toast('No hay registros para exportar.', 'error'); return; }
-  var cab = RES.CAB_BD.concat(['T. CICLO TOTAL', 'EN META', 'ESTADO', 'ID', 'REGISTRADO POR', 'COMENTARIOS', 'OBSERVACIÓN', 'PALLET', 'N° PALLETS CARGADOS (CARGA)', 'N° PALLETS TOTAL (CARGA)']);
+  var cab = cch ? RES.CAB_CCH.concat(['PLACA', 'T. CICLO TOTAL', 'EN META', 'ESTADO', 'ID', 'REGISTRADO POR', 'OBSERVACIÓN'])
+    : RES.CAB_BD.concat(['T. CICLO TOTAL', 'EN META', 'ESTADO', 'ID', 'REGISTRADO POR', 'COMENTARIOS', 'OBSERVACIÓN', 'PALLET', 'N° PALLETS CARGADOS (CARGA)', 'N° PALLETS TOTAL (CARGA)']);
   var q = function (v) { v = v === null || v === undefined ? '' : String(v); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
   var n = function (v) { return v === null || v === undefined ? '' : String(v).replace('.', ','); };
   var filas = l.map(function (r) {
     var c = TC.calcular(r);
+    var fin = [n(c.total), c.enMeta === null ? '' : (c.enMeta ? 'Sí' : 'No'), NUBE.etiqueta(r)[0], r.id, r.registrador];
+    if (cch) return RES.filaCCH(r, n).concat([r.placa], fin, [r.observacion]).map(q).join(';');
     var com = TC.ETAPAS.filter(function (e) { return r.etapas[e.id].com || r.etapas[e.id].causa; })
       .map(function (e) { var x = r.etapas[e.id]; return e.nombre + ': ' + [x.causa, x.com].filter(Boolean).join(' - '); }).join(' | ');
-    return RES.filaBD(r, n).concat([n(c.total), c.enMeta === null ? '' : (c.enMeta ? 'Sí' : 'No'), NUBE.etiqueta(r)[0], r.id, r.registrador, com, r.observacion, r.pallet, r.cargaCarg, r.cargaTot]).map(q).join(';');
+    return RES.filaBD(r, n).concat(fin, [com, r.observacion, r.pallet, r.cargaCarg, r.cargaTot]).map(q).join(';');
   });
-  DR.entregarArchivo('TiempoCiclo_Uva_' + DR.hoyISO() + '.csv', '﻿' + [cab.map(q).join(';')].concat(filas).join('\r\n'), 'text/csv;charset=utf-8')
-    .then(function (donde) { DR.toast(l.length + ' registro(s) exportado(s): ' + donde, 'ok'); }, function (e) { DR.toast('No se pudo exportar: ' + e.message, 'error'); });
+  DR.entregarArchivo('TiempoCiclo_Uva_' + (cch ? 'CasaChica_' : '') + DR.hoyISO() + '.csv', '﻿' + [cab.map(q).join(';')].concat(filas).join('\r\n'), 'text/csv;charset=utf-8')
+    .then(function (donde) { DR.toast(l.length + ' registro(s) exportado(s): ' + donde + (hayOtro ? '. ' + (cch ? 'Los demás fundos van' : 'Casa Chica va') + ' en su propio archivo (elige arriba).' : ''), 'ok'); }, function (e) { DR.toast('No se pudo exportar: ' + e.message, 'error'); });
 };
 
 /* ================================ CONFIG ================================ */
@@ -220,6 +265,8 @@ VISTAS.config = function (cont) {
       (P && Array.isArray(P.traslados) && P.traslados.length ? ' El traslado a planta usa el <b>estándar fundo → planta</b> de los permisos.' : '') + '</p>' +
       '<div class="fila">' + TC.ETAPAS.map(function (e) { return campoMeta(e.id, e.n + '. ' + e.nombre); }).join('') + '</div>' +
       '<div class="fila3">' + campoMeta('espera', 'Espera máx. entre etapas') + campoMeta('conformacion', 'Conformación de carga') + campoMeta('total', 'Ciclo total') + '</div>' +
+      (PERM.fundos().indexOf(TC.FUNDO_CCH) > -1 ? '<div class="sep-titulo">Solo Casa Chica</div><p class="ayuda-campo" style="margin:0 0 10px">En 0 = todavía sin meta: no se avisa ni se compara. Las demás etapas usan las metas de arriba.</p>' +
+        '<div class="fila">' + campoMeta('rem', 'Remontado') + campoMeta('zca', 'Enzunchado C.A.') + campoMeta('conformacion_cch', 'Conformación de carga') + campoMeta('total_cch', 'Ciclo total') + '</div>' : '') +
       '<label class="chk"><input type="checkbox" id="cAlertas"' + (TC.cfg.alertas ? ' checked' : '') + '> Avisar (vibración / notificación) cuando una etapa o espera supere su meta</label>' +
       '<button class="btn primario" id="btnMetas" type="button">Guardar metas</button></div>' +
 
@@ -286,7 +333,7 @@ VISTAS.config = function (cont) {
       try {
         var d = JSON.parse(lector.result), n = 0;
         if (!d || !Array.isArray(d.registros)) throw new Error();
-        d.registros.forEach(function (r) { if (r && r.id && r.etapas && r.etapas.cos && !TC.obtener(r.id)) { TC._regs.push(r); n++; } });
+        d.registros.forEach(function (r) { if (r && r.id && r.etapas && r.etapas.cos && !TC.obtener(r.id)) { TC._regs.push(TC.completar(r)); n++; } });
         TC._regs.sort(function (a, b) { return a.creado < b.creado ? 1 : -1; });
         TC.persistir(); DR.toast(n + ' registro(s) restaurado(s). Los que ya existían no se tocaron.', 'ok'); APP.estado();
       } catch (e) { DR.toast('El archivo no es un respaldo válido.', 'error'); }

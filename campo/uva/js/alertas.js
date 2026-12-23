@@ -29,7 +29,8 @@ ALERTAS.permiso = function () {
 ALERTAS.calcular = function (r) {
   var l = [], m = TC.cfg.metas;
   if (r.estado === 'cerrado') return l;
-  TC.ETAPAS.forEach(function (e, i) {
+  TC.etapas(r).forEach(function (e, i) {
+    if (TC.omitida(r, e.id)) return;
     var x = r.etapas[e.id], meta = TC.metaEtapa(r, e), pf = TC.finPrevio(r, e);
     if (x.ini && !x.fin && meta)
       l.push({ i: i, espera: false, at: new Date(new Date(x.ini).getTime() + meta * 60000), titulo: e.nombre + ' supera la meta',
@@ -46,7 +47,7 @@ ALERTAS.sync = function (r) {
   var P = ALERTAS.plugin();
   if (!P) return;
   var todos = [];
-  TC.ETAPAS.forEach(function (e, i) { todos.push({ id: ALERTAS.idNum(r.id, i, false) }, { id: ALERTAS.idNum(r.id, i, true) }); });
+  TC.etapas(r).forEach(function (e, i) { todos.push({ id: ALERTAS.idNum(r.id, i, false) }, { id: ALERTAS.idNum(r.id, i, true) }); });
   P.cancel({ notifications: todos }).catch(function () {}).then(function () {
     if (!TC.cfg.alertas) return;
     var ahora = Date.now();

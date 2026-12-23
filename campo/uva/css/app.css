@@ -18,7 +18,7 @@
 
   /* Etapas (paleta categórica validada, orden fijo) */
   --e1:#2a78d6; --e2:#eb6834; --e3:#1baf7a; --e4:#eda100;
-  --e5:#e87ba4; --e6:#008300; --e7:#6250d6; --e8:#e34948; --espera:#A3AFBB;
+  --e5:#e87ba4; --e6:#008300; --e7:#6250d6; --e8:#e34948; --e9:#8a6d3b; --e10:#0e7c86; --espera:#A3AFBB;
 
   --radio:16px; --sombra:0 10px 26px -14px rgba(10,79,122,.35);
   --fuente:'Jost','Segoe UI',system-ui,-apple-system,sans-serif;
@@ -58,6 +58,10 @@ a{color:var(--azul-med)}
 #app{position:fixed;inset:0;display:flex;flex-direction:column;opacity:0}
 #barraSup{flex:0 0 auto;position:relative;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:12px;
   padding:calc(10px + var(--seguro-sup)) 16px 12px;background:linear-gradient(120deg,var(--azul-osc),var(--azul-med) 55%,var(--dr-azul));color:#fff;box-shadow:0 6px 18px -10px rgba(10,79,122,.7)}
+#slotLogo{min-width:0;flex:1 1 auto;overflow:hidden}
+#slotLogo>div{min-width:0}
+#slotLogo b,#slotLogo small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#chipDatos{flex:0 0 auto}
 #barraSup::after{content:'';position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,var(--dr-azul) 0 33.3%,var(--dr-naranja) 33.3% 66.6%,var(--dr-verde) 66.6% 100%)}
 #slotLogo{display:flex;align-items:center;gap:10px;min-width:0}
 #slotLogo svg{width:44px;flex:0 0 44px}
@@ -232,9 +236,10 @@ textarea{min-height:70px;resize:vertical}
 .cc-hace{font-size:13px;color:var(--texto-3);white-space:nowrap;font-variant-numeric:tabular-nums}
 .cc-hace .vivo{color:var(--azul-med);font-weight:600}
 .cc-sub{font-size:15px;font-weight:500;color:var(--texto-2);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cc-pasos{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin:10px 0 8px}
+.cc-pasos{display:grid;grid-template-columns:repeat(var(--np,8),1fr);gap:4px;margin:10px 0 8px}
 .cc-pasos i{height:7px;border-radius:4px;background:#E2E9F0}
 .cc-pasos i.hecho{background:var(--c)}
+.cc-pasos i.omitido{background:repeating-linear-gradient(90deg,#CFDAE4 0 3px,transparent 3px 6px)}
 .cc-pasos i.actual{background:var(--c);animation:latido 1.5s ease-in-out infinite}
 @keyframes latido{0%,100%{opacity:1}50%{opacity:.35}}
 .cc-sig{display:flex;align-items:center;gap:6px;font-size:13.5px;color:var(--texto-2)}
@@ -253,9 +258,17 @@ textarea{min-height:70px;resize:vertical}
 .wiz-id b{display:block;font-size:19px;font-weight:600;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wiz-id span{display:block;font-size:13px;color:var(--texto-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
-/* selector de pasos (8 círculos + barra de avance) */
-.pasos{position:relative;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));margin:0 -8px 14px}
-.pasos-pista{position:absolute;top:17px;left:6.25%;right:6.25%;height:4px;border-radius:2px;background:#E2E9F0}
+/* selector de pasos (un círculo por etapa + barra de avance). «larga»: más etapas que ancho de
+   pantalla (Casa Chica, 10): se agrupa por lugar y se desliza, con la etapa abierta al centro. */
+.pasos-caja{margin:0 -8px 14px}
+.pasos-caja.larga{position:relative;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;padding-bottom:4px;
+  -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 18px,#000 calc(100% - 18px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 18px,#000 calc(100% - 18px),transparent 100%)}
+.pasos-caja.larga::-webkit-scrollbar{display:none}
+.pasos-caja.larga .pasos,.pasos-grupos{min-width:calc(var(--np) * 58px)}
+.pasos-grupos{display:grid;grid-template-columns:repeat(var(--np),minmax(0,1fr));margin-bottom:8px}
+.pasos-grupos span{margin:0 4px;padding-bottom:3px;border-bottom:2px solid var(--borde);font-size:11.5px;font-weight:600;color:var(--texto-3);text-align:center;white-space:nowrap}
+.pasos{position:relative;display:grid;grid-template-columns:repeat(var(--np,8),minmax(0,1fr));padding:4px 0}
+.pasos-pista{position:absolute;top:21px;left:calc(50% / var(--np,8));right:calc(50% / var(--np,8));height:4px;border-radius:2px;background:#E2E9F0}
 .pasos-relleno{height:100%;width:0;border-radius:2px;background:linear-gradient(90deg,var(--dr-verde),var(--dr-naranja),var(--dr-azul))}
 .paso{position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;background:none;border:0;padding:0 1px;color:var(--texto-3);font-family:var(--fuente);cursor:pointer;min-width:0}
 .paso[disabled]{cursor:default;opacity:.5}
@@ -265,11 +278,34 @@ textarea{min-height:70px;resize:vertical}
 .paso.hecho i{background:var(--c);border-color:var(--c);color:#fff}
 .paso.hecho span{color:var(--texto-2)}
 .paso.corriendo i{border-color:var(--c);color:var(--c)}
+.paso.omitido i{border-style:dashed;color:var(--texto-3)}
+.paso.omitido span{text-decoration:line-through}
 .paso.actual i{background:#fff;border-color:var(--c);color:var(--texto);box-shadow:0 0 0 4px rgba(11,111,164,.18);box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 28%,transparent)}
 .paso.actual.hecho i{background:var(--c);color:#fff}
 .paso.actual span{color:var(--texto);font-weight:600}
-@media (max-width:380px){.paso i{width:31px;height:31px;font-size:13px}.pasos-pista{top:14px}.paso span{font-size:9.5px}}
+@media (max-width:380px){.paso i{width:31px;height:31px;font-size:13px}.pasos-pista{top:18px}.paso span{font-size:9.5px}}
 
+/* etapa opcional que no se hizo */
+.omitir{display:flex;align-items:center;gap:11px;padding:11px 13px;margin-bottom:12px;border:1px dashed #B9C7D4;border-radius:12px;background:#fff;cursor:pointer}
+.omitir input{width:22px;height:22px;flex:0 0 22px;accent-color:var(--azul-med)}
+.omitir b{display:block;font-size:14.5px;font-weight:600}
+.omitir small{display:block;font-size:12.5px;color:var(--texto-3)}
+/* selector de flujo (Demás fundos / Casa Chica) */
+.sel-flujo{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin:0 0 12px;border:1px solid var(--borde);border-radius:14px;background:#E9F0F6}
+.sel-flujo button{padding:9px 8px;border:0;border-radius:10px;background:none;color:var(--texto-2);cursor:pointer;line-height:1.25}
+.sel-flujo b{display:block;font-size:14.5px;font-weight:600}
+.sel-flujo small{font-size:12px;color:var(--texto-3)}
+.sel-flujo button[aria-pressed="true"]{background:#fff;color:var(--azul-osc);box-shadow:0 1px 4px rgba(10,79,122,.18)}
+.chk-planta{grid-column:1/-1}
+.chk-planta small{color:var(--texto-3);font-size:12.5px}
+.chk-planta input{width:20px;height:20px;accent-color:var(--azul-med)}
+.cumple-cifra{display:flex;align-items:baseline;gap:10px;margin:2px 0 8px}
+.cumple-cifra b{font-size:34px;font-weight:600;line-height:1;color:var(--azul-osc);font-variant-numeric:tabular-nums}
+.cumple-cifra span{font-size:14px;color:var(--texto-2)}
+.cumple-barra{height:10px;border-radius:5px;background:#F0D9C9;overflow:hidden}
+.cumple-barra i{display:block;height:100%;background:var(--dr-verde)}
+.td-mal{color:var(--alerta);font-weight:600}
+.lotes-grid.sin-meta .lc-barra{background:#3F6F94}
 /* tarjeta de la etapa visible */
 section.etapa{background:#fff;background:linear-gradient(180deg,color-mix(in srgb,var(--c) 10%,#fff) 0,#fff 150px);border:1px solid var(--borde);border-top:3px solid var(--c);border-radius:20px;padding:16px 14px;box-shadow:var(--sombra);margin-bottom:12px}
 .etapa-cab{margin-bottom:12px}

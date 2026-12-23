@@ -696,7 +696,9 @@ type UvaDatos = { filas: Fila[]; traslados: Fila[] };
 
 async function leerUva(sb: SupabaseClient, parametros: Record<string, string>): Promise<UvaDatos> {
   const todas = await leerTodo(sb, 'uva_ciclos', [['fecha', true], ['creado_en', true]]);
-  const filas = todas.filter((f) => !f.eliminado && (f.origen !== 'apk' || f.vinculado));
+  // Casa Chica tiene otras etapas (10): no va al Sheet, solo al módulo Descargas (pestaña UVA_CasaChica).
+  const casaChica = (f: Fila) => f.origen !== 'planta' && String(f.fundo || (f.registro || {}).fundo || '').replace(/\s+/g, ' ').trim().toUpperCase() === 'CASA CHICA';
+  const filas = todas.filter((f) => !f.eliminado && (f.origen !== 'apk' || f.vinculado) && !casaChica(f));
   let traslados: Fila[] = [];
   try { traslados = JSON.parse(parametros.UVA_CONFIG || '{}').traslados || []; } catch (_) { /* sin estándares */ }
   return { filas, traslados };
@@ -998,7 +1000,7 @@ Deno.serve(async (req) => {
         ['Estudio TOP · evaluaciones', top ? top.evals.length : ''],
         ['Estudio TOP · tomas de tiempo', top ? top.tiempos.length : ''],
         ['Estudio TOP · estado', top ? 'OK' : 'No sincronizada: ' + topError],
-        ['Uva · ámbito', 'UVA_Registros: Campo (no continuado), Ciclo completo (campo continuado en planta, mismo ID que la APK) o Planta (iniciado en planta). Minutos con decimales, como la hoja de la APK.'],
+        ['Uva · ámbito', 'UVA_Registros: Campo (no continuado), Ciclo completo (campo continuado en planta, mismo ID que la APK) o Planta (iniciado en planta). Minutos con decimales, como la hoja de la APK. Sin el fundo Casa Chica (10 etapas): se descarga desde Integra › Descargas.'],
         ['Tiempos', 'Las columnas (min:seg) son duraciones de Sheets: se ven como minutos:segundos y suman/promedian como números. Para pasarlas a minutos con decimales, multiplica por 1440.'],
         ['Nota', 'Estas pestañas se sobrescriben en cada sincronización. Crea tus gráficos o tablas dinámicas en otras pestañas. Las miniaturas de 5S_Observaciones y PM_Hallazgos se renuevan en cada sincronización.'],
       ] },

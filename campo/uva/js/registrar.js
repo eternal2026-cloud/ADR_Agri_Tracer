@@ -16,6 +16,8 @@
  *    (carga). Se exigen al cerrar. Solo la planta destino se pide antes del fin del traslado.
  *  · «Unirse por N° de pallet»: el auxiliar que sigue el ciclo desde la carga abre el pallet de
  *    otro equipo o, sin señal, lo crea solo con el N°; Integra junta ambos por N° de pallet + fecha.
+ *  · Casa Chica (casi sin señal): cada persona toma sus etapas por separado e Integra los junta sola
+ *    si coinciden fundo, grupo, N° de pallet y fecha (0088).
  *  · Desde la lista, cada pallet en curso tiene «Marcar … ahora» para registrar sin entrar.
  * Todo se guarda en el equipo en cada cambio (borrador) y sube solo a Integra (la misma base de la APK).
  * ==========================================================================*/
@@ -64,11 +66,15 @@ REG.horaAISO = function (r, etapa, campo, hhmm) {
 /** Etapa que toca ahora: la primera en curso o, si no hay, la primera habilitada que no terminó
  *  (-1 si el ciclo está completo). */
 REG.proxima = function (r) {
-  var libre = -1;
-  for (var i = 0, l = TC.etapas(r); i < l.length; i++) {
+  var libre = -1, l = TC.etapas(r), desde = -1;
+  // Casa Chica, seguido por separado: las etapas anteriores las tiene otra persona; se avanza desde la última hecha aquí.
+  if (r.union && TC.flujo(r).id === 'cch') l.forEach(function (e, i) { if (r.etapas[e.id].fin) desde = i; });
+  if (desde === l.length - 1) desde = -1;
+  for (var i = 0; i < l.length; i++) {
     var e = l[i], x = r.etapas[e.id];
     if (TC.omitida(r, e.id)) continue;
     if (x.ini && !x.fin) return i;
+    if (i < desde) continue;
     if (libre < 0 && !x.fin && !TC.bloqueada(r, e)) libre = i;
   }
   return libre;
@@ -438,18 +444,31 @@ REG.enfocarDato = function (r, e) {
 
 /** Otro ciclo con el mismo N° de pallet, la MISMA fecha y el mismo fundo. Desde 0066 Integra solo los junta si
  *  uno de los dos se creó con «Unirse a un pallet por su N°» (continuar sin señal). Dos inicios distintos nunca
- *  se unen: los N° de pallet se repiten entre grupos, así que solo se avisa. */
+ *  se unen: los N° de pallet se repiten entre grupos, así que solo se avisa. Casa Chica es la excepción (0088):
+ *  se juntan solos con el mismo fundo, grupo, N° de pallet («0015» = «15») y fecha. */
 REG.mismoPallet = function (r) {
-  var k = String(r.pallet || '').replace(/\s+/g, '').toUpperCase();
+  var cch = TC.flujo(r).id === 'cch';
+  var llave = function (p) { p = String(p || '').replace(/\s+/g, '').toUpperCase(); return cch && p ? 'N' + p.replace(/^0+/, '') : p; };
+  var k = llave(r.pallet), gr = DR.sinTildes(CAT.limpiar(r.grupo));
   if (!k) return null;
   var fu = DR.sinTildes(r.fundo || '');
   return NUBE.todos().filter(function (o) {
-    return o.id !== r.id && o.origen === 'integra' && String(o.pallet || '').replace(/\s+/g, '').toUpperCase() === k && o.fecha === r.fecha &&
-      (!fu || !o.fundo || DR.sinTildes(o.fundo) === fu) && (!PERM.soloPropios() || PERM.esMio(o));
+    return o.id !== r.id && o.origen === 'integra' && llave(o.pallet) === k && o.fecha === r.fecha &&
+      (cch ? TC.flujo(o).id === 'cch' && !!gr && DR.sinTildes(CAT.limpiar(o.grupo)) === gr : !fu || !o.fundo || DR.sinTildes(o.fundo) === fu) && (!PERM.soloPropios() || PERM.esMio(o));
   })[0] || null;
 };
 REG.avisoPallet = function (r) {
   var o = REG.mismoPallet(r);
+  if (TC.flujo(r).id === 'cch') {
+    if (!String(r.pallet || '').trim()) return '<div class="ayuda-campo">Si otra persona toma las demás etapas, escribe el N° de pallet: con él y el grupo Integra junta los dos registros.</div>';
+    if (!r.grupo) return '<div class="aviso">Falta el grupo (datos iniciales, etapa 1). Integra junta los registros de Casa Chica solo si coinciden fundo, grupo y N° de pallet.</div>';
+    if (!o) return '<div class="ayuda-campo">Se junta solo con el registro de otra persona que tenga el mismo grupo (' + DR.esc(r.grupo) + '), N° de pallet y fecha.</div>';
+    // Misma persona y mismo celular: Integra no los junta (número repetido por error).
+    if (!r.union && !o.union && (o.local || PERM.esMio(o)) && o.dispositivo === r.dispositivo)
+      return '<div class="aviso">Ya tienes otro pallet N° ' + DR.esc(r.pallet) + ' de ' + DR.esc(r.grupo) + ' en este equipo. No se juntan: revisa el número.</div>';
+    return '<div class="aviso">Coincide con el pallet ' + DR.esc(o.pallet) + ' de ' + DR.esc(o.registrador || 'otro equipo') + ' (' + DR.esc(TC.titulo(o)) +
+      '): mismo fundo, grupo y fecha. Al subir, Integra junta los dos en un solo ciclo. Si es otro pallet, corrige el número.</div>';
+  }
   if (!o) return '';
   return r.union
     ? '<div class="aviso">Sigues el pallet ' + DR.esc(r.pallet) + ' de ' + DR.esc(o.registrador || 'otro equipo') + ' (' + DR.esc(TC.titulo(o)) +
@@ -462,10 +481,12 @@ REG.avisoPallet = function (r) {
  * «Unirse a un pallet por su N°»: el auxiliar que sigue el ciclo (de la carga en adelante) busca el
  * N° de pallet entre los ciclos en curso de todos los equipos (como la placa en Arándano) y lo
  * continúa. Sin señal o si aún no aparece, lo crea solo con el N°; al subir, Integra lo une al ciclo
- * del mismo N° de pallet y fecha sin perder los datos de nadie. Es la ÚNICA forma de unir dos ciclos (0066).
+ * del mismo N° de pallet y fecha sin perder los datos de nadie. Es la ÚNICA forma de unir dos ciclos (0066),
+ * salvo en Casa Chica (0088): ahí se piden también fundo, grupo y la etapa desde la que se sigue.
  */
 REG.unirse = function () {
-  var hoy = DR.hoyISO(), q = '';
+  var hoy = DR.hoyISO(), q = '', base = TC.nuevo(), hayCch = PERM.fundos().indexOf(TC.FUNDO_CCH) > -1;
+  var esCch = function () { return hayCch && TC.flujoDe(DR.$('#unFundo').value).id === 'cch'; };
   var lista = function () {
     var k = q.replace(/\s+/g, '').toUpperCase();
     return NUBE.todos().filter(function (r) {
@@ -492,16 +513,37 @@ REG.unirse = function () {
     'Si no aparece (otro equipo sin señal), créalo con el N°: al subir, Integra lo junta con el del mismo N° de pallet y fecha.</p>' +
     '<div class="buscador">' + DR.ICO.lupa + '<input id="unPallet" type="search" inputmode="text" autocomplete="off" placeholder="N° de pallet" style="text-transform:uppercase"></div>' +
     '<div id="unLista" style="max-height:40vh;overflow:auto;margin:10px 0"></div>' +
+    // Solo quien tiene Casa Chica ve estos datos: allá la unión exige mismo fundo, grupo y N° de pallet.
+    (hayCch ? '<div class="campo"><label for="unFundo">Fundo</label><select id="unFundo"><option value="">— Sin indicar —</option>' + PERM.fundos().map(function (f) {
+        return '<option' + (f === base.fundo ? ' selected' : '') + '>' + DR.esc(f) + '</option>'; }).join('') + '</select></div>' +
+      '<div id="unCch"><div class="campo"><label for="unGrupo">Grupo (líder)<em>obligatorio</em></label><input id="unGrupo" list="unGrupos" maxlength="50" autocomplete="off" value="' + DR.esc(base.grupo) + '">' +
+        '<datalist id="unGrupos">' + CAT.unicos(PERM.lideres(PERM.zonaDe(TC.FUNDO_CCH), TC.FUNDO_CCH, '').concat(TC.grupos())).map(function (g) { return '<option value="' + DR.esc(g) + '">'; }).join('') + '</datalist></div>' +
+      '<div class="campo"><label for="unEtapa">Seguir desde</label><select id="unEtapa">' + TC.FLUJOS.cch.etapas.map(function (e) {
+        return '<option value="' + e.id + '"' + (e.id === 'lec' ? ' selected' : '') + '>' + e.pos + ' · ' + e.nombre + '</option>'; }).join('') + '</select></div>' +
+      '<p class="ayuda-campo">Casa Chica: Integra junta los registros solo si coinciden fundo, grupo, N° de pallet y fecha. Escribe el grupo igual que tu compañero.</p></div>' : '') +
     '<button class="btn verde bloque" id="unCrear" type="button" disabled>Crear con este N° y seguir desde la Carga</button>' +
     '<button class="btn bloque" id="unCerrar" type="button" style="margin-top:8px">Cancelar</button>', function () {
       DR.$('#unCerrar').onclick = DR.cerrarHoja;
       DR.$('#unPallet').oninput = function () { q = this.value; pintar(); };
+      if (hayCch) {
+        DR.$('#unFundo').onchange = function () {
+          DR.$('#unCch').classList.toggle('oculto', !esCch());
+          DR.$('#unCrear').textContent = esCch() ? 'Crear con este N° y seguir' : 'Crear con este N° y seguir desde la Carga';
+        };
+        DR.$('#unFundo').onchange();
+      }
       DR.$('#unCrear').onclick = function () {
-        var r = TC.nuevo();
+        var r = TC.nuevo(), cch = esCch(), et = cch ? DR.$('#unEtapa').value : 'car';
+        if (hayCch) { r.fundo = DR.$('#unFundo').value; r.zona = PERM.zonaDe(r.fundo); }
+        if (cch) {
+          r.grupo = CAT.limpiar(DR.$('#unGrupo').value);
+          if (!r.grupo) { DR.toast('Indica el grupo (líder): sin él Integra no puede juntar el pallet.', 'error'); DR.$('#unGrupo').focus(); return; }
+          TC.cfg.ultimo.fundo = r.fundo; TC.cfg.ultimo.zona = r.zona; TC.cfg.ultimo.grupo = r.grupo; TC.guardarCfg();
+        }
         r.pallet = q.replace(/\s+/g, '').toUpperCase(); r.union = true; r.fecha = hoy;
         REG.guardar(r); DR.cerrarHoja();
-        DR.toast('Pallet ' + r.pallet + ' creado: sigue desde la Carga. Integra lo une al ciclo de ese pallet al subir.', 'ok');
-        REG.abrir(r.id, TC.e(r, 'car').i);
+        DR.toast('Pallet ' + r.pallet + ' creado: sigue desde ' + TC.e(r, et).nombre + '. Integra lo une al ciclo de ese pallet al subir.', 'ok');
+        REG.abrir(r.id, TC.e(r, et).i);
       };
       pintar();
       NUBE.cargar(true).then(function () { if (DR.$('#unLista')) pintar(); });

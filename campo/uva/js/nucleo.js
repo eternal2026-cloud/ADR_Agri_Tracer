@@ -8,7 +8,7 @@
 var VISTAS = {};
 
 var DR = {
-  VERSION: '1.6.0-integra',
+  VERSION: '1.7.0-integra',
   vista: null,
   anima: (typeof anime === 'function') &&
     !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)

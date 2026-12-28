@@ -4,7 +4,8 @@
  * Una evaluación (y su encuesta) por cosechador y día; se puede anular o borrar.
  * Nueva evaluación sin digitar: cosechador de la lista cargada por Excel, fundo,
  * lote del mapa de calor (con lo que se está cosechando) y material con botones.
- * Enlaces: #evaluar/<id>, #evaluar/nueva, #evaluar/cosechadores.
+ * Enlaces: #evaluar/<id>, #evaluar/nueva, #evaluar/cosechadores,
+ * #evaluar/correccion (solo admin).
  * ==========================================================================*/
 var EVAL = { ev: null, d: null, tab: 'tiempos', lista: [], filtro: 'todas' };
 
@@ -23,6 +24,7 @@ EVAL.pintar = function (cont) {
   TOP.cargarCatalogos().then(function () {
     if (m && m[1] === 'nueva') return EVAL.formulario(cont, null);
     if (m && m[1] === 'cosechadores') return COS.pintar(cont);
+    if (m && m[1] === 'correccion') return CORR.pintar(cont);
     if (m) return EVAL.abrir(m[1], cont);
     EVAL.ev = null;
     return EVAL.pintarLista(cont);
@@ -76,7 +78,8 @@ EVAL.dibujarLista = function (cont) {
       '<span><b>Nueva evaluación</b><small>' + (nCos ? 'Elige al cosechador de la lista (' + nCos + ')' : 'Primero carga la lista de cosechadores') + '</small></span>' + DR.ICONOS.chevron + '</a>' : '') +
     '<div class="top-lista-barra"><div class="opciones">' + [['todas', 'Todas'], ['mias', 'Mías']].map(function (o) {
       return '<button type="button" class="opcion' + (EVAL.filtro === o[0] ? ' activa' : '') + '" data-filtro="' + o[0] + '">' + o[1] + '</button>';
-    }).join('') + '</div><a class="btn sec chico" href="#evaluar/cosechadores">' + DR.ICONOS.lupa + 'Cosechadores' + (nCos ? ' (' + nCos + ')' : '') + '</a></div>';
+    }).join('') + '</div><div class="top-lista-enlaces">' + (AT.esAdmin() ? '<a class="btn sec chico" href="#evaluar/correccion">Corrección masiva</a>' : '') +
+    '<a class="btn sec chico" href="#evaluar/cosechadores">' + DR.ICONOS.lupa + 'Cosechadores' + (nCos ? ' (' + nCos + ')' : '') + '</a></div></div>';
   if (!lista.length) h += '<div class="panel entra"><div class="vacio">No hay evaluaciones en los últimos 60 días.</div></div>';
   grupos.forEach(function (g) {
     h += '<div class="top-dia">' + DR.esc(g.t) + '<span>' + g.l.length + '</span></div><div class="top-evals">' + g.l.map(function (e) {

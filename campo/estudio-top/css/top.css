@@ -86,6 +86,15 @@ button.top-cos:active{transform:scale(.98)}
 .top-tabs .segmento span{white-space:nowrap;font-size:11.5px}
 .top-tab-n{font-style:normal;font-size:10.5px;background:var(--dr-verde);color:#14100C;border-radius:999px;padding:0 5px;margin-left:2px;font-weight:600}
 
+/* ---- corrección masiva (admin) ---- */
+.top-lista-enlaces{display:flex;flex-wrap:wrap;gap:8px}
+.top-corr-aviso{margin-top:12px;overflow-wrap:anywhere}
+.top-corr-nota:not(:empty){margin-top:10px}
+.top-corr-tabla{margin-top:12px}
+.top-corr-tabla td{white-space:normal;min-width:104px;overflow-wrap:break-word}
+.top-corr-tabla td:last-child{min-width:220px}
+.top-corr-tabla s{color:var(--texto-3)}
+
 /* ---- tiempos ---- */
 .top-reloj{border-left:5px solid var(--c);text-align:center}
 .top-reloj h2{font-size:20px;margin-top:8px}

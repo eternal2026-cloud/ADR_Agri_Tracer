@@ -42,7 +42,7 @@ DR.moverIndicador = function (vista) {
  * El celular deja Integra abierta todo el día: cada 2 min y al volver a la pantalla se
  * compara el ETag de los scripts; si cambió y no hay un reloj corriendo, se recarga.
  * Los borradores (estándares, REBA, ergonomía) quedan en el celular y se recuperan. */
-DR.SCRIPTS_VERSION = ['js/app.js', 'js/datos.js', 'js/tiempos.js', 'js/evaluar.js', 'js/cosechadores.js', 'js/encuesta.js', 'js/estandares.js', 'js/reba.js', 'js/resumen.js'];
+DR.SCRIPTS_VERSION = ['js/app.js', 'js/datos.js', 'js/tiempos.js', 'js/evaluar.js', 'js/cosechadores.js', 'js/correccion.js', 'js/encuesta.js', 'js/estandares.js', 'js/reba.js', 'js/resumen.js'];
 DR.firmaVersion = function () {
   return Promise.all(DR.SCRIPTS_VERSION.map(function (s) {
     return fetch(s, { method: 'HEAD', cache: 'no-store' }).then(function (r) { return r.headers.get('etag') || r.headers.get('last-modified') || ''; });
@@ -59,7 +59,7 @@ DR.vigilarVersion = function () {
       // El reloj vive en localStorage y sobrevive la recarga; solo se espera si hay una hoja abierta.
       // Tampoco al volver de la cámara: se perdería la foto recién tomada.
       var marca = TOP.leer(EVAL.REANUDAR, null);
-      var ocupado = (DR.$('#hoja') && !DR.$('#hoja').classList.contains('oculto')) || (marca && Date.now() - marca.t < 5 * 60000);
+      var ocupado = CORR.ocupado() || (DR.$('#hoja') && !DR.$('#hoja').classList.contains('oculto')) || (marca && Date.now() - marca.t < 5 * 60000);
       if (!ocupado) { location.reload(); return; }
       if (!pendiente) { pendiente = true; DR.toast('Hay una versión nueva de Integra: se actualizará en un momento.', 'info'); }
     }).catch(function () { /* sin señal: se reintenta */ });
